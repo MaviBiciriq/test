@@ -125,9 +125,17 @@ func set_crouching(enabled):
 	camera_target_y = 0.98 if is_crouching else 1.6
 	if pads.has("crouch"):
 		pads["crouch"].modulate = Color("75d6a0") if is_crouching else Color.WHITE
+		pads["crouch"].queue_redraw()
 
 func toggle_crouch():
 	set_crouching(not is_crouching)
+
+func pad_contains_point(key: String, point: Vector2) -> bool:
+	var pad = pads.get(key) as Control
+	if pad == null or not pad.is_visible_in_tree():
+		return false
+	var local_point = pad.get_global_transform_with_canvas().affine_inverse() * point
+	return Rect2(Vector2.ZERO, pad.size).has_point(local_point)
 
 func is_near_relay() -> bool:
 	return player != null and relay_terminal != null and player.global_position.distance_to(relay_terminal.global_position) <= 3.4
@@ -900,8 +908,9 @@ func _input(e):
 					pads[key].scale = Vector2.ONE * 0.85
 					pads[key].create_tween().tween_property(pads[key], "scale", Vector2.ONE, 0.18)
 
-			if pads.has("crouch") and pads["crouch"].get_global_rect().has_point(e.position):
+			if pad_contains_point("crouch", e.position):
 				toggle_crouch()
+				get_viewport().set_input_as_handled()
 				return
 			if pads.has("buy") and pads["buy"].get_global_rect().has_point(e.position):
 				move = Vector2.ZERO
