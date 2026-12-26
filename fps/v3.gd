@@ -312,9 +312,7 @@ func _input(e):
 				pads[k].scale = Vector2.ONE * 0.85
 				pads[k].create_tween().tween_property(pads[k], "scale", Vector2.ONE, 0.18)
 		if btn.buy.has_point(e.position):
-			move = Vector2.ZERO
-			move_id = -1
-			fire_id = -1
+			clear_touch_state()
 			refresh()
 			shop.show()
 			return
@@ -330,8 +328,9 @@ func _physics_process(dt):
 	if not player:
 		return
 	if kills > last_kills:
-		money += 1500
+		money += (kills - last_kills) * 1500
 	last_kills = kills
-	holder.rotation.y += dt * 0.8
+	if shop.visible:
+		holder.rotation.y += dt * 0.8
 	stick.queue_redraw()
 	hud.get_node("stat").text = "♥ %d    $%d    %s  %s    SKOR %d" % [hp, money, GUNS[gi][0], "" if gi == 0 else str(mags[gi]), kills]
