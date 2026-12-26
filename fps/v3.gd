@@ -128,6 +128,87 @@ func set_crouching(enabled):
 func toggle_crouch():
 	set_crouching(not is_crouching)
 
+func is_near_relay() -> bool:
+	return player != null and relay_terminal != null and player.global_position.distance_to(relay_terminal.global_position) <= 3.4
+
+func build_data_terminal():
+	relay_terminal = StaticBody3D.new()
+	relay_terminal.name = "DataUplink"
+	relay_terminal.position = Vector3.ZERO
+	relay_terminal.collision_layer = 1
+	relay_terminal.collision_mask = 1
+
+	var collision = CollisionShape3D.new()
+	var box_shape = BoxShape3D.new()
+	box_shape.size = Vector3(1.0, 1.45, 0.9)
+	collision.shape = box_shape
+	collision.position.y = 0.72
+	relay_terminal.add_child(collision)
+
+	mesh(Vector3(1.0, 0.18, 0.9), Vector3(0.0, 0.09, 0.0), Color("263747"), relay_terminal)
+	mesh(Vector3(0.82, 0.95, 0.72), Vector3(0.0, 0.62, 0.0), Color("182733"), relay_terminal)
+	var screen = mesh(Vector3(0.68, 0.42, 0.035), Vector3(0.0, 0.93, -0.37), Color("1c7185"), relay_terminal)
+	var screen_material = StandardMaterial3D.new()
+	screen_material.albedo_color = Color("17485a")
+	screen_material.emission_enabled = true
+	screen_material.emission = Color("36d8e5")
+	screen_material.emission_energy_multiplier = 1.4
+	screen_material.roughness = 0.35
+	screen.material_override = screen_material
+	mesh(Vector3(0.18, 0.035, 0.035), Vector3(0.0, 0.93, -0.397), Color("a6f6ee"), relay_terminal)
+	add_child(relay_terminal)
+
+func spawn_objective_bots():
+	bots.clear()
+	var routes = [
+		{
+			"name": "Courier-01",
+			"color": Color("45c2d6"),
+			"speed": 2.7,
+			"points": [
+				Vector3(-14, 0, -38), Vector3(-12, 0, -12), Vector3(-2.2, 0, -2.0),
+				Vector3(12, 0, -12), Vector3(14, 0, 34), Vector3(-8, 0, 36)
+			],
+			"sites": [2]
+		},
+		{
+			"name": "Courier-02",
+			"color": Color("e5b45c"),
+			"speed": 2.45,
+			"points": [
+				Vector3(14, 0, 38), Vector3(12, 0, 12), Vector3(2.2, 0, 2.0),
+				Vector3(-12, 0, 12), Vector3(-14, 0, -34), Vector3(8, 0, -36)
+			],
+			"sites": [2]
+		},
+		{
+			"name": "Courier-03",
+			"color": Color("9d91e8"),
+			"speed": 2.9,
+			"points": [
+				Vector3(-36, 0, 0), Vector3(-26, 0, 14), Vector3(-5, 0, 15),
+				Vector3(5, 0, 15), Vector3(26, 0, 14), Vector3(36, 0, 0),
+				Vector3(26, 0, -14), Vector3(5, 0, -15), Vector3(-5, 0, -15), Vector3(-26, 0, -14)
+			],
+			"sites": [2, 7]
+		}
+	]
+
+	for route_data in routes:
+		var bot = BOT_SCRIPT.new() as CharacterBody3D
+		add_child(bot)
+		bot.call("configure", route_data["name"], route_data["color"], route_data["points"], route_data["sites"], route_data["speed"])
+		bot.connect("objective_reached", Callable(self, "_on_bot_objective_reached"))
+		bots.append(bot)
+
+	if bot_status_label:
+		bot_status_label.text = "AI KURYELER: %d AKTİF" % bots.size()
+
+func _on_bot_objective_reached(bot_name: String):
+	if bot_status_label:
+		bot_status_label.text = "%s  ·  VERİ NOKTASI" % bot_name
+	bot_status_timer = 2.4
+
 func minimap_point(world_position: Vector3, map_size: Vector2) -> Vector2:
 	var inner_size = map_size - Vector2(14, 14)
 	var normalized_x = clampf((world_position.x + 50.0) / 100.0, 0.0, 1.0)
