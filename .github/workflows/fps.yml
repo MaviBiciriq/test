@@ -1,10 +1,6 @@
 name: FPS APK
 
 on:
-  push:
-    paths:
-      - "fps/**"
-      - ".github/workflows/fps.yml"
   workflow_dispatch:
 
 permissions:
