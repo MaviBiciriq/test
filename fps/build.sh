@@ -111,6 +111,10 @@ if ! "$GODOT_BIN" --headless --path "$ROOT" --export-release Android "$APK" 2>&1
   fail "Godot Android export islemi basarisiz"
 fi
 
+if grep -Eq 'SCRIPT ERROR: Parse Error|ERROR: Failed to load script|Parse Error:' "$LOG"; then
+  fail "Godot bir veya daha fazla GDScript dosyasini parse edemedi"
+fi
+
 [ -s "$APK" ] || fail "APK olusmadi veya bos"
 unzip -tq "$APK" || fail "APK arsiv dogrulamasi basarisiz"
 APK_CONTENTS="$TMP_DIR/apk-contents.txt"
