@@ -3,42 +3,93 @@ set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
-LOG=/tmp/export.log
-touch "$LOG"
-fail() { echo "::error::$1%0A$(grep -vE 'fontconfig|get_system_font|^\[' "$LOG" | tail -n 25 | sed ':a;N;$!ba;s/\n/%0A/g')"; exit 1; }
+LOG="${RUNNER_TEMP:-/tmp}/godot-export.log"
+APK="$ROOT/build.apk"
+GODOT_BIN="${GODOT_BIN:-godot}"
 
-apt-get update -qq && apt-get install -y -qq libfontconfig1 >/dev/null || true
-adb start-server >/dev/null 2>&1 || true
+cleanup() {
+  rm -rf "$TMP_DIR"
+}
+trap cleanup EXIT
 
-echo "==> Godot sablonlari"
-VER="$(ls /root/.local/share/godot/export_templates | head -n1)"
+: > "$LOG"
+
+fail() {
+  local message="$1"
+  echo "::error::$message"
+  if [ -s "$LOG" ]; then
+    echo "---- Godot output (last 50 lines) ----"
+    tail -n 50 "$LOG"
+  fi
+  exit 1
+}
+
+command -v "$GODOT_BIN" >/dev/null 2>&1 || fail "Godot executable bulunamadi: $GODOT_BIN"
+for tool in wget unzip sha256sum find sort; do
+  command -v "$tool" >/dev/null 2>&1 || fail "Gerekli komut bulunamadi: $tool"
+done
+
+echo "==> Godot surumu"
+GODOT_VERSION="$("$GODOT_BIN" --version 2>&1)" || fail "Godot surumu okunamadi"
+echo "$GODOT_VERSION"
+
+echo "==> Android export template kontrolu"
+TEMPLATE_SOURCE="${GODOT_TEMPLATE_SOURCE:-/root/.local/share/godot/export_templates}"
+[ -d "$TEMPLATE_SOURCE" ] || fail "Export template klasoru bulunamadi: $TEMPLATE_SOURCE"
+
+VER="$(find "$TEMPLATE_SOURCE" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -n 1)"
+[ -n "$VER" ] || fail "Export template surumu bulunamadi"
+
 mkdir -p "$HOME/.config" "$HOME/.local/share/godot/export_templates"
-if [ ! -d "$HOME/.config/godot" ]; then cp -a /root/.config/godot "$HOME/.config/godot"; fi
-if [ ! -d "$HOME/.local/share/godot/export_templates/$VER" ]; then
-  cp -a "/root/.local/share/godot/export_templates/$VER" "$HOME/.local/share/godot/export_templates/"
+if [ -d /root/.config/godot ] && [ ! -d "$HOME/.config/godot" ]; then
+  cp -a /root/.config/godot "$HOME/.config/godot"
+fi
+if [ "$TEMPLATE_SOURCE/$VER" != "$HOME/.local/share/godot/export_templates/$VER" ] &&
+   [ ! -d "$HOME/.local/share/godot/export_templates/$VER" ]; then
+  cp -a "$TEMPLATE_SOURCE/$VER" "$HOME/.local/share/godot/export_templates/"
 fi
 
-echo "==> WebRTC eklentisi"
-API="https://api.github.com/repos/godotengine/webrtc-native/releases/latest"
-JSON="$(wget -qO- --header="Authorization: Bearer ${TOKEN:-}" "$API")"
-URL="$(printf '%s\n' "$JSON" | grep -oE 'https://[^"]*/godot-extension-webrtc_native\.zip"' | head -n1 | tr -d '"')"
-[ -n "$URL" ] || fail "WebRTC paketi bulunamadi"
-wget -qO "$TMP_DIR/webrtc.zip" "$URL"
-unzip -q "$TMP_DIR/webrtc.zip" -d "$TMP_DIR/w"
-[ -d "$TMP_DIR/w/addons/webrtc_native" ] || fail "paket yapisi beklenenden farkli"
-cp -a "$TMP_DIR/w/addons" "$ROOT/"
+echo "==> WebRTC eklentisi (sabit surum)"
+WEBRTC_VERSION="1.2.2-stable"
+WEBRTC_SHA256="98e9446921740d995bd9ca1be48798dc3c2ceed51e044a25ce18b3cff11f56e5"
+WEBRTC_URL="https://github.com/godotengine/webrtc-native/releases/download/$WEBRTC_VERSION/godot-extension-webrtc_native.zip"
 
-echo "==> Import"
-# Godot 4.5 import sonunda cokebiliyor; APK asagida ayrica dogrulaniyor
-godot --headless --path "$ROOT" --import || echo "::warning::import coktu, devam ediliyor"
-mkdir -p "$ROOT/.godot"
-echo "res://addons/webrtc_native/webrtc_native.gdextension" > "$ROOT/.godot/extension_list.cfg"
+wget --https-only --max-redirect=10 -qO "$TMP_DIR/webrtc.zip" "$WEBRTC_URL" ||
+  fail "WebRTC eklentisi indirilemedi"
+echo "$WEBRTC_SHA256  $TMP_DIR/webrtc.zip" | sha256sum -c - ||
+  fail "WebRTC eklentisinin SHA-256 dogrulamasi basarisiz"
 
-echo "==> APK (release)"
-export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/root/debug.keystore
-export GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey
-export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
-godot --headless --path "$ROOT" --export-release Android "$ROOT/build.apk" 2>&1 | tee "$LOG" || echo "::warning::godot hata koduyla cikti"
-[ -s "$ROOT/build.apk" ] && unzip -tq "$ROOT/build.apk" || fail "APK olusmadi"
-unzip -l "$ROOT/build.apk" | grep 'libwebrtc_native' || fail "WebRTC APK icinde yok"
+unzip -q "$TMP_DIR/webrtc.zip" -d "$TMP_DIR/webrtc" ||
+  fail "WebRTC arsivi acilamadi"
+[ -f "$TMP_DIR/webrtc/addons/webrtc_native/webrtc_native.gdextension" ] ||
+  fail "WebRTC eklentisi beklenen dosya yapisinda degil"
+
+mkdir -p "$ROOT/addons"
+rm -rf "$ROOT/addons/webrtc_native"
+cp -a "$TMP_DIR/webrtc/addons/webrtc_native" "$ROOT/addons/"
+
+echo "==> Godot import"
+if ! "$GODOT_BIN" --headless --path "$ROOT" --import 2>&1 | tee "$LOG"; then
+  fail "Godot kaynak import islemi basarisiz"
+fi
+
+echo "==> Android APK export"
+export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-/root/debug.keystore}"
+export GODOT_ANDROID_KEYSTORE_RELEASE_USER="${GODOT_ANDROID_KEYSTORE_RELEASE_USER:-androiddebugkey}"
+export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="${GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD:-android}"
+
+[ -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" ] ||
+  fail "Android imzalama anahtari bulunamadi: $GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+
+rm -f "$APK"
+if ! "$GODOT_BIN" --headless --path "$ROOT" --export-release Android "$APK" 2>&1 | tee "$LOG"; then
+  fail "Godot Android export islemi basarisiz"
+fi
+
+[ -s "$APK" ] || fail "APK olusmadi veya bos"
+unzip -tq "$APK" || fail "APK arsiv dogrulamasi basarisiz"
+if ! unzip -l "$APK" | grep -q 'libwebrtc_native'; then
+  fail "WebRTC kutuphanesi APK icinde bulunamadi"
+fi
+
+echo "==> APK hazir: $APK"
