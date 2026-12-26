@@ -99,6 +99,6 @@ func spawn_point():
 
 func _physics_process(dt):
 	super(dt)
-	if player and not enemy.get_meta("online"):
+	if player and enemy != null and not enemy.get_meta("online"):
 		enemy.position = Vector3(sin(spin) * 4, 0, 14)
 		enemy.rotation.y = PI
