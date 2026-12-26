@@ -32,6 +32,7 @@ var touch_sensitivity = 1.0
 var joystick_radius = 100.0
 var invert_touch_y = false
 var enemy: StaticBody3D
+var online_match = false
 var wi = 4
 var ammo = []
 var hp = 100
@@ -221,6 +222,7 @@ func spawn_point():
 func start(online):
 	if player:
 		return
+	online_match = online
 	menu.hide()
 	player = CharacterBody3D.new()
 	capsule(player)
@@ -233,14 +235,16 @@ func start(online):
 	add_child(player)
 	respawn()
 	cam.make_current()
-	enemy = StaticBody3D.new()
-	capsule(enemy)
-	mesh(Vector3(0.7,1.2,0.4), Vector3(0,0.7,0), Color("c0392b"), enemy)
-	mesh(Vector3(0.4,0.4,0.4), Vector3(0,1.55,0), Color("f1c27d"), enemy)
-	add_child(enemy)
-	enemy.position = Vector3(0,0,0) if not online else spawn_point()
-	enemy.set_meta("online", online)
-	enemy.set_meta("hp", 100)
+	enemy = null
+	if online:
+		enemy = StaticBody3D.new()
+		capsule(enemy)
+		mesh(Vector3(0.7,1.2,0.4), Vector3(0,0.7,0), Color("c0392b"), enemy)
+		mesh(Vector3(0.4,0.4,0.4), Vector3(0,1.55,0), Color("f1c27d"), enemy)
+		add_child(enemy)
+		enemy.position = spawn_point()
+		enemy.set_meta("online", true)
+		enemy.set_meta("hp", 100)
 	build_hud()
 	equip(4)
 
@@ -354,7 +358,7 @@ func scored():
 
 @rpc("any_peer", "unreliable_ordered")
 func state(pos, yaw):
-	if enemy:
+	if enemy != null:
 		enemy.position = pos
 		enemy.rotation.y = yaw
 
@@ -476,5 +480,5 @@ func _physics_process(dt):
 	gun.position.x = lerpf(gun.position.x, 0.25 + target_bob_x * 0.65, minf(dt * 10.0, 1.0))
 	gun.position.z = lerpf(gun.position.z, -0.4, minf(dt * 12.0, 1.0))
 	hud.get_node("stat").text = "CAN %d   %s  %s   SKOR %d" % [hp, W[wi][0], "" if wi == 0 else str(ammo[wi]), kills]
-	if enemy.get_meta("online") and multiplayer.get_peers().size() > 0:
+	if online_match and enemy != null and multiplayer.get_peers().size() > 0:
 		state.rpc(player.position, player.rotation.y)
