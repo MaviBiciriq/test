@@ -772,6 +772,8 @@ func build_menu():
 	gyro_toggle.button_pressed = gyro
 	gyro_toggle.toggled.connect(func(on):
 		gyro = on
+		gyro_bias = Vector3.ZERO
+		gyro_filtered = Vector3.ZERO
 		save_settings()
 	)
 	settings_box.add_child(gyro_toggle)
@@ -818,6 +820,20 @@ func build_menu():
 	)
 	settings_box.add_child(gyro_slider)
 
+	label("Jiroskop ölü bölgesi  ·  kayma filtresi", 18, settings_box)
+	var deadzone_slider = HSlider.new()
+	deadzone_slider.min_value = 0.02
+	deadzone_slider.max_value = 0.16
+	deadzone_slider.step = 0.005
+	deadzone_slider.value = gyro_deadzone
+	deadzone_slider.custom_minimum_size.y = 34
+	deadzone_slider.value_changed.connect(func(value):
+		gyro_deadzone = value
+		gyro_filtered = Vector3.ZERO
+		save_settings()
+	)
+	settings_box.add_child(deadzone_slider)
+
 	label("Dokunmatik bakış hassasiyeti", 18, settings_box)
 	var touch_slider = HSlider.new()
 	touch_slider.min_value = 0.5
@@ -845,26 +861,43 @@ func build_menu():
 	settings_box.add_child(stick_slider)
 
 func _input(e):
-	if player and e is InputEventScreenTouch and e.pressed:
-		if shop.visible:
-			return
-		for k in pads:
-			if btn[k].has_point(e.position):
-				pads[k].scale = Vector2.ONE * 0.85
-				pads[k].create_tween().tween_property(pads[k], "scale", Vector2.ONE, 0.18)
-		if btn.crouch.has_point(e.position):
-			toggle_crouch()
-			return
-		if btn.buy.has_point(e.position):
-			move = Vector2.ZERO
-			move_id = -1
-			fire_id = -1
-			refresh()
-			shop.show()
-			return
-		if btn.next.has_point(e.position):
-			equip(owned[(owned.find(gi) + 1) % owned.size()])
-			return
+	if not player:
+		super(e)
+		return
+
+	if e is InputEventScreenTouch:
+		if not e.pressed:
+			if e.index == relay_hold_id:
+				relay_hold_id = -1
+				return
+		else:
+			if shop and shop.visible:
+				return
+
+			if pads.has("relay") and pads["relay"].visible and pads["relay"].get_global_rect().has_point(e.position):
+				if is_near_relay() and not relay_complete:
+					relay_hold_id = e.index
+				return
+
+			for key in pads:
+				if pads[key].visible and pads[key].get_global_rect().has_point(e.position):
+					pads[key].scale = Vector2.ONE * 0.85
+					pads[key].create_tween().tween_property(pads[key], "scale", Vector2.ONE, 0.18)
+
+			if pads.has("crouch") and pads["crouch"].get_global_rect().has_point(e.position):
+				toggle_crouch()
+				return
+			if pads.has("buy") and pads["buy"].get_global_rect().has_point(e.position):
+				move = Vector2.ZERO
+				move_id = -1
+				fire_id = -1
+				refresh()
+				shop.show()
+				return
+			if pads.has("next") and pads["next"].get_global_rect().has_point(e.position):
+				equip(owned[(owned.find(gi) + 1) % owned.size()])
+				return
+
 	if shop and shop.visible:
 		return
 	super(e)
