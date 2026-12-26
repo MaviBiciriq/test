@@ -209,6 +209,20 @@ func _on_bot_objective_reached(bot_name: String):
 		bot_status_label.text = "%s  ·  VERİ NOKTASI" % bot_name
 	bot_status_timer = 2.4
 
+@rpc("any_peer", "call_local", "reliable")
+func sync_relay_complete():
+	if relay_complete:
+		return
+	relay_complete = true
+	relay_progress = 1.0
+	relay_hold_id = -1
+	money += 500
+	if relay_label:
+		relay_label.text = "VERİ AKTARILDI  ·  +$500"
+	if relay_bar:
+		relay_bar.value = 100.0
+	refresh()
+
 func minimap_point(world_position: Vector3, map_size: Vector2) -> Vector2:
 	var inner_size = map_size - Vector2(14, 14)
 	var normalized_x = clampf((world_position.x + 50.0) / 100.0, 0.0, 1.0)
@@ -931,12 +945,11 @@ func _physics_process(dt):
 	if relay_bar:
 		relay_bar.value = relay_progress * 100.0
 	if relay_progress >= 1.0 and not relay_complete:
-		relay_complete = true
 		relay_hold_id = -1
-		money += 500
-		if relay_label:
-			relay_label.text = "VERİ AKTARILDI  ·  +$500"
-		refresh()
+		if online_match and multiplayer.get_peers().size() > 0:
+			sync_relay_complete.rpc()
+		else:
+			sync_relay_complete()
 	elif relay_label and not relay_complete:
 		relay_label.text = "VERİ BAĞLANTISI  ·  BASILI TUT"
 
