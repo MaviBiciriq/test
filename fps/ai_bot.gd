@@ -20,7 +20,8 @@ func configure(display_name: String, tint: Color, route: Array, objective_indice
 	accent_color = tint
 	route_points.clear()
 	for point in route:
-		route_points.append(Vector3(point))
+		if typeof(point) == TYPE_VECTOR3:
+			route_points.append(point)
 	objective_waypoints.clear()
 	for index in objective_indices:
 		objective_waypoints.append(int(index))
