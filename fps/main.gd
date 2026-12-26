@@ -225,6 +225,7 @@ func start(online):
 	online_match = online
 	menu.hide()
 	player = CharacterBody3D.new()
+	player.collision_mask = 3
 	capsule(player)
 	player_collision = player.get_node("CollisionShape3D") as CollisionShape3D
 	is_crouching = false
