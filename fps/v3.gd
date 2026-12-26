@@ -245,10 +245,20 @@ func draw_minimap(canvas: Control):
 		canvas.draw_colored_polygon(PackedVector2Array([tip, player_point - heading * 4.0 + side, player_point - heading * 4.0 - side]), Color("6fe7ff"))
 		canvas.draw_circle(player_point, 4.0, Color("e9fbff"))
 
-	if enemy:
+	if enemy != null:
 		var enemy_point = minimap_point(enemy.global_position, map_size)
 		canvas.draw_circle(enemy_point, 4.0, Color("ff6b61"))
 		canvas.draw_arc(enemy_point, 6.0, 0.0, TAU, 24, Color(1.0, 0.55, 0.45, 0.85), 1.5, true)
+
+	for bot in bots:
+		if is_instance_valid(bot):
+			var bot_point = minimap_point(bot.global_position, map_size)
+			canvas.draw_circle(bot_point, 3.0, Color("f3c76b"))
+
+	if relay_terminal != null:
+		var relay_point = minimap_point(relay_terminal.global_position, map_size)
+		canvas.draw_rect(Rect2(relay_point - Vector2(4, 4), Vector2(8, 8)), Color("45dce8"), true)
+		canvas.draw_arc(relay_point, 7.0, 0.0, TAU, 24, Color("45dce8"), 1.5, true)
 
 	canvas.draw_rect(Rect2(Vector2.ZERO, map_size), Color(1, 1, 1, 0.72), false, 2.0)
 	canvas.draw_string(ThemeDB.fallback_font, Vector2(10, 16), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
@@ -424,6 +434,17 @@ func icon(c, kind):
 			c.draw_line(m + Vector2(5,-1) * u, m + Vector2(-10,10) * u, w, 4 * u, true)
 			c.draw_line(m + Vector2(6,1) * u, m + Vector2(18,11) * u, w, 4 * u, true)
 			c.draw_string(ThemeDB.fallback_font, m + Vector2(-16,31) * u, "KALK" if is_crouching else "OTUR", HORIZONTAL_ALIGNMENT_LEFT, -1, int(10 * u), w)
+		"relay":
+			var diamond = PackedVector2Array([
+				m + Vector2(0,-21) * u,
+				m + Vector2(19,0) * u,
+				m + Vector2(0,21) * u,
+				m + Vector2(-19,0) * u
+			])
+			c.draw_colored_polygon(diamond, Color("45dce8"))
+			c.draw_circle(m, 5 * u, Color("102b39"))
+			c.draw_arc(m, 28 * u, -0.8, 0.8, 18, Color("b8faff"), 2.5, true)
+			c.draw_arc(m, 28 * u, PI - 0.8, PI + 0.8, 18, Color("b8faff"), 2.5, true)
 
 func build_hud():
 	super()
