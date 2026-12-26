@@ -378,6 +378,9 @@ func start(online):
 	money = 800 if online else 16000
 	owned = [0, 1] if online else [0, 1, 4]
 	equip(1 if online else 4)
+	build_data_terminal()
+	if not online:
+		spawn_objective_bots()
 
 func respawn():
 	if shop:
