@@ -1,0 +1,337 @@
+extends "res://fix.gd"
+
+const PRICE = [0,200,700,1500,2700,3100,4750,200,2350,1200,2050,3300,1050,2000,1700,5200]
+const CATS = {"Tabanca":[1,7,2], "SMG":[3,9,8], "Tüfek":[10,4,5,11], "Nişancı":[14,6], "Ağır":[12,13,15]}
+
+var money = 800
+var owned = [0, 1]
+var last_kills = 0
+var shop: Control
+var grid: VBoxContainer
+var holder: Node3D
+var title: Label
+var buy_button: Button
+var bars = []
+var chosen = 4
+var pads = {}
+var stick: Control
+var metals = {}
+
+# ---------- silah modelleri ----------
+func metal(size, pos, c, parent):
+	if not metals.has(c):
+		var m = StandardMaterial3D.new()
+		m.albedo_color = Color(c)
+		m.metallic = 0.55
+		m.roughness = 0.35
+		metals[c] = m
+	var mi = mesh(size, pos, Color(c), parent)
+	mi.material_override = metals[c]
+	return mi
+
+func tube(r, h, pos, c, parent):
+	var mi = cyl(r, h, pos, Color(c), parent)
+	metal(Vector3.ZERO, Vector3.ZERO, c, mi).queue_free()
+	mi.material_override = metals[c]
+	mi.rotation.x = PI / 2
+	return mi
+
+func model(i, p):
+	var d = GUNS[i]
+	var n = d[7]
+	var body = d[10]
+	var dark = "1b1c20"
+	var steel = "6d727c"
+	if i == 0:
+		metal(Vector3(0.012,0.055,0.24), Vector3(0,0.005,-0.18), "c8ced6", p)
+		metal(Vector3(0.012,0.04,0.07), Vector3(0,0.012,-0.32), "c8ced6", p).rotation.x = 0.4
+		metal(Vector3(0.014,0.012,0.2), Vector3(0,0.035,-0.17), steel, p)
+		metal(Vector3(0.05,0.09,0.025), Vector3(0,0,-0.05), steel, p)
+		for k in 4:
+			metal(Vector3(0.042,0.06,0.022), Vector3(0,0,-0.025 + k * 0.028), dark if k % 2 else "3a2c22", p)
+		return
+	var rifle = n > 0.45
+	# govde, kapak, bosaltma deligi, kurma kolu
+	metal(Vector3(0.062,0.06,n * 0.55), Vector3(0,-0.005,-n * 0.22), body, p)
+	metal(Vector3(0.05,0.035,n * 0.6), Vector3(0,0.04,-n * 0.25), dark, p)
+	metal(Vector3(0.004,0.022,0.07), Vector3(0.033,0.018,-n * 0.2), steel, p)
+	tube(0.009, 0.045, Vector3(0.045,0.035,-n * 0.1), steel, p).rotation = Vector3(0,0,PI / 2)
+	for k in 3:
+		tube(0.007, 0.068, Vector3(0,-0.01,-0.02 - k * n * 0.16), steel, p).rotation = Vector3(0,0,PI / 2)
+	# ray disleri
+	for k in int(n * 12):
+		metal(Vector3(0.03,0.008,0.014), Vector3(0,0.062,-0.02 - k * 0.035), steel, p)
+	# el kundagi ve namlu
+	if rifle:
+		if i == 4:
+			mesh(Vector3(0.07,0.065,n * 0.25), Vector3(0,-0.005,-n * 0.62), Color("7a5a3a"), p)
+		else:
+			metal(Vector3(0.068,0.062,n * 0.25), Vector3(0,-0.005,-n * 0.62), body, p)
+		for k in 4:
+			metal(Vector3(0.072,0.014,0.018), Vector3(0,0.01,-n * 0.53 - k * n * 0.05), dark, p)
+	tube(0.016, n * 0.38, Vector3(0,0.012,-n * 0.86), dark, p)
+	tube(0.026, 0.06, Vector3(0,0.012,-n * 1.04), steel, p)
+	# arpacik ve gez
+	metal(Vector3(0.012,0.06,0.018), Vector3(0,0.06,-n * 0.92), dark, p)
+	for s in [-1, 1]:
+		metal(Vector3(0.012,0.025,0.02), Vector3(0.016 * s,0.08,0.01), dark, p)
+	# kabza, tetik, korkuluk
+	metal(Vector3(0.044,0.14,0.065), Vector3(0,-0.1,0.015), dark, p).rotation.x = -0.3
+	for k in 4:
+		metal(Vector3(0.048,0.008,0.05), Vector3(0,-0.07 - k * 0.022,0.006 + k * 0.007), steel, p).rotation.x = -0.3
+	metal(Vector3(0.012,0.04,0.012), Vector3(0,-0.055,-0.055), steel, p).rotation.x = 0.3
+	metal(Vector3(0.016,0.01,0.09), Vector3(0,-0.085,-0.065), dark, p)
+	metal(Vector3(0.016,0.05,0.01), Vector3(0,-0.06,-0.11), dark, p)
+	# sarjor
+	var z = -n * 0.36
+	match d[11]:
+		0: metal(Vector3(0.038,0.015,0.072), Vector3(0,-0.175,0.04), steel, p).rotation.x = -0.3
+		1:
+			metal(Vector3(0.04,0.18,0.075), Vector3(0,-0.12,z), dark, p)
+			metal(Vector3(0.046,0.02,0.085), Vector3(0,-0.21,z), steel, p)
+		2:
+			for k in 4:
+				metal(Vector3(0.04,0.058,0.08), Vector3(0,-0.055 - k * 0.048,z - k * k * 0.008), "8a4b25" if i == 4 else dark, p).rotation.x = k * 0.17
+		3:
+			mesh(Vector3(0.13,0.14,0.16), Vector3(0,-0.11,z), Color("3f5236"), p)
+			for k in 6:
+				metal(Vector3(0.012,0.025,0.035), Vector3(-0.04,-0.03 + k * 0.012,z - 0.05 + k * 0.016), "c9a23a", p)
+		4: metal(Vector3(0.055,0.04,n * 0.55), Vector3(0,0.085,-n * 0.3), "8a6a35", p)
+	# dipcik
+	if d[13]:
+		if i in [4,6,14,12]:
+			var wood = Color("7a5a3a") if i != 6 else Color(body)
+			mesh(Vector3(0.048,0.07,0.16), Vector3(0,-0.02,0.12), wood, p).rotation.x = 0.15
+			mesh(Vector3(0.052,0.11,0.09), Vector3(0,-0.045,0.22), wood, p)
+		else:
+			tube(0.018, 0.18, Vector3(0,0.005,0.12), dark, p)
+			metal(Vector3(0.02,0.018,0.15), Vector3(0,-0.055,0.14), body, p).rotation.x = -0.25
+		metal(Vector3(0.054,0.12,0.02), Vector3(0,-0.035,0.27), dark, p)
+	if d[12]:
+		tube(0.028, 0.24, Vector3(0,0.125,-n * 0.3), dark, p)
+		tube(0.042, 0.07, Vector3(0,0.125,-n * 0.3 - 0.15), dark, p)
+		tube(0.036, 0.05, Vector3(0,0.125,-n * 0.3 + 0.14), dark, p)
+		tube(0.037, 0.004, Vector3(0,0.125,-n * 0.3 - 0.188), "3aa0ff", p)
+		for s in [-0.07, 0.07]:
+			metal(Vector3(0.025,0.05,0.025), Vector3(0,0.085,-n * 0.3 + s), steel, p)
+	if d[8] > 1:
+		tube(0.018, n * 0.45, Vector3(0,-0.028,-n * 0.8), steel, p)
+		for k in 5:
+			mesh(Vector3(0.082,0.07,0.022), Vector3(0,-0.03,-n * 0.55 - k * 0.032), Color("6b4a2b"), p)
+
+func equip(i):
+	super(i)
+	for c in gun.get_children():
+		c.free()
+	model(i, gun)
+	var skin = Color("e0aa7a")
+	var glove = Color("2a2c30")
+	for h in ([Vector3(0.012,-0.1,0.02)] if GUNS[i][7] <= 0.45 else [Vector3(0.012,-0.1,0.02), Vector3(-0.012,-0.055,-GUNS[i][7] * 0.62)]):
+		mesh(Vector3(0.075,0.06,0.09), h, glove, gun)
+		for k in 3:
+			mesh(Vector3(0.085,0.016,0.022), h + Vector3(0,0.015 - k * 0.022,-0.045), skin, gun)
+		var left = h.z < -0.1
+		var arm = mesh(Vector3(0.09,0.09,0.42), h + Vector3(-0.09 if left else 0.05,-0.1,0.22), Color("4a5a3a"), gun)
+		arm.rotation = Vector3(0.4, -0.4 if left else 0.18, 0)
+
+# ---------- ekonomi ----------
+func start(online):
+	if player:
+		return
+	super(online)
+	money = 800 if online else 16000
+	owned = [0, 1] if online else [0, 1, 4]
+	equip(1 if online else 4)
+
+func respawn():
+	if shop:
+		money += 600
+	super()
+
+# ---------- HUD butonlari ----------
+func icon(c, kind):
+	var r = c.size.x / 2
+	var m = c.size / 2
+	var w = Color(1,1,1,0.92)
+	c.draw_circle(m, r, Color(0,0.47,0.83,0.55) if kind == "fire" else Color(0.06,0.08,0.11,0.45))
+	c.draw_arc(m, r - 2, 0, TAU, 64, Color(1,1,1,0.4), 3, true)
+	var u = r / 50.0
+	match kind:
+		"fire":
+			for x in [-16, 0, 16]:
+				c.draw_rect(Rect2(m + Vector2(x - 5, -8) * u, Vector2(10,26) * u), w)
+				c.draw_circle(m + Vector2(x,-8) * u, 5 * u, w)
+		"jump":
+			for y in [-8, 10]:
+				c.draw_polyline([m + Vector2(-18,y + 8) * u, m + Vector2(0,y - 10) * u, m + Vector2(18,y + 8) * u], w, 6, true)
+		"reload":
+			c.draw_arc(m, 19 * u, 0.5, TAU - 0.5, 32, w, 5, true)
+			c.draw_colored_polygon([m + Vector2(8,-10) * u, m + Vector2(28,-12) * u, m + Vector2(20,7) * u], w)
+		"next":
+			for s in [-1, 1]:
+				c.draw_line(m + Vector2(-18,9 * s) * u, m + Vector2(18,9 * s) * u, w, 5, true)
+				c.draw_polyline([m + Vector2(8 * s,0) * u, m + Vector2(19 * s,9 * s) * u, m + Vector2(8 * s,18 * s) * u], w, 5, true)
+		"gyro":
+			c.draw_rect(Rect2(m - Vector2(11,20) * u, Vector2(22,40) * u), w, false, 4)
+			c.draw_arc(m, 30 * u, -0.6, 0.6, 12, w, 3, true)
+			c.draw_arc(m, 30 * u, PI - 0.6, PI + 0.6, 12, w, 3, true)
+		"buy":
+			c.draw_string(ThemeDB.fallback_font, m + Vector2(-13,15) * u, "$", HORIZONTAL_ALIGNMENT_LEFT, -1, int(46 * u), Color("7ee787"))
+
+func build_hud():
+	super()
+	for c in hud.get_children():
+		if c is Panel:
+			c.queue_free()
+	var vs = get_viewport().get_visible_rect().size
+	stick = Control.new()
+	stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stick.draw.connect(func():
+		if move_id >= 0:
+			stick.draw_circle(origin, 100, Color(1,1,1,0.1))
+			stick.draw_arc(origin, 100, 0, TAU, 64, Color(1,1,1,0.35), 3, true)
+			stick.draw_circle(origin + move * 100, 42, Color(1,1,1,0.55)))
+	hud.add_child(stick)
+	for d in [["fire",vs - Vector2(200,230),82],["jump",vs - Vector2(80,120),56],["reload",vs - Vector2(230,75),52],["next",vs - Vector2(75,300),50],["gyro",Vector2(vs.x - 65,65),38],["buy",Vector2(vs.x - 165,65),38]]:
+		var p = Control.new()
+		p.size = Vector2.ONE * d[2] * 2
+		p.position = d[1] - p.size / 2
+		p.pivot_offset = p.size / 2
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.draw.connect(icon.bind(p, d[0]))
+		hud.add_child(p)
+		pads[d[0]] = p
+		btn[d[0]] = p.get_rect()
+	build_shop(vs)
+
+# ---------- satin alma menusu ----------
+func build_shop(vs):
+	shop = PanelContainer.new()
+	shop.add_theme_stylebox_override("panel", style(Color(0.08,0.09,0.12,0.96), 20))
+	shop.size = Vector2(1140,650)
+	shop.position = (vs - shop.size) / 2
+	hud.add_child(shop)
+	var h = HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	shop.add_child(h)
+	var left = VBoxContainer.new()
+	left.custom_minimum_size.x = 210
+	h.add_child(left)
+	label("Satın al", 34, left)
+	for k in CATS:
+		button(k, left, show_cat.bind(k))
+	button("Kapat  ✕", left, func(): shop.hide())
+	grid = VBoxContainer.new()
+	grid.custom_minimum_size.x = 340
+	h.add_child(grid)
+	var right = VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(right)
+	title = label("", 30, right)
+	var box3d = SubViewportContainer.new()
+	right.add_child(box3d)
+	var view = SubViewport.new()
+	view.size = Vector2i(520,260)
+	view.own_world_3d = true
+	view.transparent_bg = true
+	view.msaa_3d = Viewport.MSAA_4X
+	box3d.add_child(view)
+	var cam3 = Camera3D.new()
+	cam3.position = Vector3(1.15,0.12,0)
+	cam3.rotation = Vector3(-0.1,PI / 2,0)
+	cam3.fov = 36
+	view.add_child(cam3)
+	var sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35,60,0)
+	sun.light_energy = 1.6
+	view.add_child(sun)
+	var back = DirectionalLight3D.new()
+	back.rotation_degrees = Vector3(-20,-110,0)
+	view.add_child(back)
+	holder = Node3D.new()
+	view.add_child(holder)
+	for k in ["Hasar", "Atış hızı", "Şarjör"]:
+		label(k, 18, right, Color(1,1,1,0.65))
+		var bar = ProgressBar.new()
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 14
+		bar.add_theme_stylebox_override("fill", style(ACCENT, 4))
+		right.add_child(bar)
+		bars.append(bar)
+	buy_button = button("", right, buy)
+	show_cat("Tüfek")
+	shop.hide()
+
+func show_cat(k):
+	for c in grid.get_children():
+		c.queue_free()
+	for i in CATS[k]:
+		var b = button("%s     $%d" % [GUNS[i][0], PRICE[i]], grid, pick.bind(i))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size.y = 84
+	pick(CATS[k][0])
+
+func pick(i):
+	chosen = i
+	var d = GUNS[i]
+	title.text = d[0]
+	for c in holder.get_children():
+		c.queue_free()
+	var m = Node3D.new()
+	m.position.z = d[7] * 0.4
+	holder.add_child(m)
+	model(i, m)
+	holder.rotation.y = 0
+	bars[0].value = d[1] * d[8]
+	bars[1].value = 6.6 / d[2]
+	bars[2].value = d[3]
+	refresh()
+
+func refresh():
+	var have = chosen in owned
+	buy_button.text = "Kuşan" if have else "Satın al  $%d" % PRICE[chosen]
+	buy_button.disabled = not have and money < PRICE[chosen]
+	buy_button.add_theme_stylebox_override("normal", style(ACCENT, 8))
+
+func buy():
+	if not chosen in owned:
+		if money < PRICE[chosen]:
+			return
+		money -= PRICE[chosen]
+		owned.append(chosen)
+	mags[chosen] = GUNS[chosen][3]
+	equip(chosen)
+	shop.hide()
+
+func _input(e):
+	if player and e is InputEventScreenTouch and e.pressed:
+		if shop.visible:
+			return
+		for k in pads:
+			if btn[k].has_point(e.position):
+				pads[k].scale = Vector2.ONE * 0.85
+				pads[k].create_tween().tween_property(pads[k], "scale", Vector2.ONE, 0.18)
+		if btn.buy.has_point(e.position):
+			move = Vector2.ZERO
+			move_id = -1
+			fire_id = -1
+			refresh()
+			shop.show()
+			return
+		if btn.next.has_point(e.position):
+			equip(owned[(owned.find(gi) + 1) % owned.size()])
+			return
+	if shop and shop.visible:
+		return
+	super(e)
+
+func _physics_process(dt):
+	super(dt)
+	if not player:
+		return
+	if kills > last_kills:
+		money += 1500
+	last_kills = kills
+	holder.rotation.y += dt * 0.8
+	stick.queue_redraw()
+	hud.get_node("stat").text = "♥ %d    $%d    %s  %s    SKOR %d" % [hp, money, GUNS[gi][0], "" if gi == 0 else str(mags[gi]), kills]
