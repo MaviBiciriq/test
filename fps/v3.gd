@@ -21,6 +21,10 @@ var minimap_timer = 0.0
 var minimap_enabled = true
 var graphics_quality = 1
 var fps_limit = 60
+var category_buttons: Dictionary = {}
+var weapon_buttons: Dictionary = {}
+var money_label: Label
+var item_status: Label
 
 func _ready():
 	load_settings()
@@ -98,8 +102,7 @@ func set_crouching(enabled):
 			return
 
 	is_crouching = enabled
-	if cam:
-		cam.position.y = 1.0 if is_crouching else 1.6
+	camera_target_y = 1.0 if is_crouching else 1.6
 	if pads.has("crouch"):
 		pads["crouch"].modulate = Color("75d6a0") if is_crouching else Color.WHITE
 
@@ -361,91 +364,185 @@ func build_hud():
 # ---------- satin alma menusu ----------
 func build_shop(vs):
 	shop = PanelContainer.new()
-	shop.add_theme_stylebox_override("panel", style(Color(0.08,0.09,0.12,0.96), 20))
-	shop.size = Vector2(1140,650)
-	shop.position = (vs - shop.size) / 2
+	shop.add_theme_stylebox_override("panel", style(Color("10151d"), 18))
+	shop.size = Vector2(1140, 650)
+	var shop_scale = minf(1.0, minf((vs.x - 24.0) / 1140.0, (vs.y - 24.0) / 650.0))
+	shop.scale = Vector2.ONE * maxf(shop_scale, 0.35)
+	shop.position = (vs - shop.size * shop.scale) / 2.0
 	hud.add_child(shop)
-	var h = HBoxContainer.new()
-	h.add_theme_constant_override("separation", 18)
-	shop.add_child(h)
+
+	var root = VBoxContainer.new()
+	root.add_theme_constant_override("separation", 12)
+	shop.add_child(root)
+
+	var header = HBoxContainer.new()
+	header.add_theme_constant_override("separation", 14)
+	root.add_child(header)
+	var heading = VBoxContainer.new()
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(heading)
+	label("EKİPMAN DEPOSU", 28, heading, Color("f2f5f8"))
+	label("LOADOUT  /  KATEGORİLER  /  ENVANTER", 13, heading, Color("8d9aaa"))
+	money_label = label("$ %d" % money, 22, header, Color("8fe0b0"))
+	var close_button = button("KAPAT  ✕", header, func(): shop.hide())
+	close_button.custom_minimum_size = Vector2(130, 52)
+
+	var separator = ColorRect.new()
+	separator.color = Color(1, 1, 1, 0.12)
+	separator.custom_minimum_size.y = 1
+	root.add_child(separator)
+
+	var body = HBoxContainer.new()
+	body.add_theme_constant_override("separation", 14)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(body)
+
 	var left = VBoxContainer.new()
-	left.custom_minimum_size.x = 210
-	h.add_child(left)
-	label("Satın al", 34, left)
-	for k in CATS:
-		button(k, left, show_cat.bind(k))
-	button("Kapat  ✕", left, func(): shop.hide())
+	left.custom_minimum_size.x = 190
+	left.add_theme_constant_override("separation", 8)
+	body.add_child(left)
+	label("KATEGORİLER", 15, left, Color("8d9aaa"))
+	category_buttons.clear()
+	for category in CATS:
+		var category_button = button(category.to_upper(), left, show_cat.bind(category))
+		category_button.custom_minimum_size.y = 62
+		category_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		category_buttons[category] = category_button
+	left.add_spacer(false)
+
+	var center = VBoxContainer.new()
+	center.custom_minimum_size.x = 300
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.add_theme_constant_override("separation", 8)
+	body.add_child(center)
+	label("ÜRÜN LİSTESİ", 15, center, Color("8d9aaa"))
+	var list_scroll = ScrollContainer.new()
+	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.add_child(list_scroll)
 	grid = VBoxContainer.new()
-	grid.custom_minimum_size.x = 340
-	h.add_child(grid)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("separation", 8)
+	list_scroll.add_child(grid)
+
 	var right = VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(right)
-	title = label("", 30, right)
+	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 8)
+	body.add_child(right)
+	title = label("SEÇİM YOK", 26, right, Color("f2f5f8"))
+	item_status = label("", 14, right, Color("8d9aaa"))
 	var box3d = SubViewportContainer.new()
+	box3d.custom_minimum_size = Vector2(360, 190)
+	box3d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box3d.stretch = true
 	right.add_child(box3d)
 	var view = SubViewport.new()
-	view.size = Vector2i(520,260)
+	view.size = Vector2i(520, 260)
 	view.own_world_3d = true
 	view.transparent_bg = true
-	view.msaa_3d = Viewport.MSAA_4X
+	view.msaa_3d = Viewport.MSAA_2X
 	box3d.add_child(view)
 	var cam3 = Camera3D.new()
-	cam3.position = Vector3(1.15,0.12,0)
-	cam3.rotation = Vector3(-0.1,PI / 2,0)
+	cam3.position = Vector3(1.15, 0.12, 0)
+	cam3.rotation = Vector3(-0.1, PI / 2, 0)
 	cam3.fov = 36
 	view.add_child(cam3)
 	var sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-35,60,0)
+	sun.rotation_degrees = Vector3(-35, 60, 0)
 	sun.light_energy = 1.6
 	view.add_child(sun)
 	var back = DirectionalLight3D.new()
-	back.rotation_degrees = Vector3(-20,-110,0)
+	back.rotation_degrees = Vector3(-20, -110, 0)
+	back.light_energy = 0.55
 	view.add_child(back)
 	holder = Node3D.new()
 	view.add_child(holder)
-	for k in ["Hasar", "Atış hızı", "Şarjör"]:
-		label(k, 18, right, Color(1,1,1,0.65))
+
+	bars.clear()
+	for stat_name in ["ETKİ", "TEMPO", "KAPASİTE"]:
+		label(stat_name, 13, right, Color("aeb8c5"))
 		var bar = ProgressBar.new()
 		bar.show_percentage = false
-		bar.custom_minimum_size.y = 14
+		bar.min_value = 0
+		bar.max_value = 100
+		bar.custom_minimum_size.y = 12
+		bar.add_theme_stylebox_override("background", style(Color("252d38"), 4))
 		bar.add_theme_stylebox_override("fill", style(ACCENT, 4))
 		right.add_child(bar)
 		bars.append(bar)
-	buy_button = button("", right, buy)
+	buy_button = button("SEÇİM YAP", right, buy)
+	buy_button.custom_minimum_size.y = 62
 	show_cat("Tüfek")
 	shop.hide()
 
 func show_cat(k):
-	for c in grid.get_children():
-		c.queue_free()
-	for i in CATS[k]:
-		var b = button("%s     $%d" % [GUNS[i][0], PRICE[i]], grid, pick.bind(i))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size.y = 84
+	for child in grid.get_children():
+		child.queue_free()
+	weapon_buttons.clear()
+
+	for category in category_buttons:
+		var active = category == k
+		category_buttons[category].add_theme_stylebox_override(
+			"normal",
+			style(Color("164a63") if active else Color("202833"), 10)
+		)
+		category_buttons[category].add_theme_stylebox_override(
+			"hover",
+			style(Color("21617c") if active else Color("303b49"), 10)
+		)
+
+	for index in CATS[k]:
+		var owned_item = index in owned
+		var card_text = "%02d   %s\n%s   ·   $%d" % [
+			index + 1,
+			GUNS[index][0].to_upper(),
+			"ENVANTERDE" if owned_item else "KİLİTLİ",
+			PRICE[index]
+		]
+		var card = button(card_text, grid, pick.bind(index))
+		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		card.custom_minimum_size = Vector2(280, 72)
+		card.add_theme_font_size_override("font_size", 16)
+		card.add_theme_stylebox_override("normal", style(Color("202833"), 10))
+		card.add_theme_stylebox_override("hover", style(Color("2c3a49"), 10))
+		weapon_buttons[index] = card
+
 	pick(CATS[k][0])
 
 func pick(i):
 	chosen = i
 	var d = GUNS[i]
-	title.text = d[0]
-	for c in holder.get_children():
-		c.queue_free()
-	var m = Node3D.new()
-	m.position.z = d[7] * 0.4
-	holder.add_child(m)
-	model(i, m)
+	title.text = d[0].to_upper()
+	item_status.text = "ENVANTERDE" if i in owned else "KİLİTLİ  ·  SATIN ALINABİLİR"
+	for index in weapon_buttons:
+		var active = index == i
+		weapon_buttons[index].add_theme_stylebox_override(
+			"normal",
+			style(Color("164a63") if active else Color("202833"), 10)
+		)
+	for child in holder.get_children():
+		child.queue_free()
+	var preview = Node3D.new()
+	preview.position.z = d[7] * 0.4
+	holder.add_child(preview)
+	model(i, preview)
 	holder.rotation.y = 0
-	bars[0].value = d[1] * d[8]
-	bars[1].value = 6.6 / d[2]
-	bars[2].value = d[3]
+
+	bars[0].value = clampf(float(d[1] * d[8]) / 120.0 * 100.0, 0.0, 100.0)
+	bars[1].value = clampf((6.6 / d[2]), 0.0, 100.0)
+	bars[2].value = clampf(float(d[3]), 0.0, 100.0)
 	refresh()
 
 func refresh():
 	var have = chosen in owned
-	buy_button.text = "Kuşan" if have else "Satın al  $%d" % PRICE[chosen]
+	buy_button.text = "KUŞAN" if have else "SATIN AL  ·  $%d" % PRICE[chosen]
 	buy_button.disabled = not have and money < PRICE[chosen]
 	buy_button.add_theme_stylebox_override("normal", style(ACCENT, 8))
+	if money_label:
+		money_label.text = "$ %d" % money
+	if item_status:
+		item_status.text = "ENVANTERDE" if have else ("BAKİYE YETERSİZ" if money < PRICE[chosen] else "KİLİTLİ  ·  SATIN ALINABİLİR")
 
 func buy():
 	if not chosen in owned:
