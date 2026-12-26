@@ -96,25 +96,32 @@ func apply_graphics_settings():
 		cam.fov = camera_fov
 
 func set_crouching(enabled):
-	if not player or not player_collision or not (player_collision.shape is CapsuleShape3D):
+	if player == null or player_collision == null or not (player_collision.shape is CapsuleShape3D):
 		return
 	if enabled == is_crouching:
 		return
 
 	var capsule_shape = player_collision.shape as CapsuleShape3D
-	if enabled:
-		capsule_shape.height = 1.1
-		player_collision.position.y = 0.55
-	else:
+	if not enabled:
+		var standing_shape = capsule_shape.duplicate(true) as CapsuleShape3D
+		standing_shape.height = 1.8
+		var query = PhysicsShapeQueryParameters3D.new()
+		query.shape = standing_shape
+		query.transform = player.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.9, 0.0))
+		query.collision_mask = player.collision_mask
+		query.exclude = [player.get_rid()]
+		query.collide_with_areas = false
+		var overlaps = get_world_3d().direct_space_state.intersect_shape(query, 8)
+		if not overlaps.is_empty():
+			return
 		capsule_shape.height = 1.8
 		player_collision.position.y = 0.9
-		if player.test_move(player.global_transform, Vector3.UP * 0.02):
-			capsule_shape.height = 1.1
-			player_collision.position.y = 0.55
-			return
+	else:
+		capsule_shape.height = 1.05
+		player_collision.position.y = 0.525
 
 	is_crouching = enabled
-	camera_target_y = 1.0 if is_crouching else 1.6
+	camera_target_y = 0.98 if is_crouching else 1.6
 	if pads.has("crouch"):
 		pads["crouch"].modulate = Color("75d6a0") if is_crouching else Color.WHITE
 
