@@ -23,13 +23,13 @@ jobs:
       image: barichello/godot-ci:4.5
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Build APK
         run: bash fps/build.sh
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: polyfps-apk
           path: fps/build.apk

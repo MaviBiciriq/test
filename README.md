@@ -36,11 +36,11 @@ Başarılı derleme sonunda APK şu konumda oluşur:
 fps/build.apk
 ```
 
-Betik; Godot sürümünü ve export template klasörünü kontrol eder, WebRTC eklentisini doğrular, kaynakları import eder ve APK'yı dışa aktarır. Herhangi bir adım başarısız olursa işlem hata koduyla durur. Eski bir APK'nın yeni derleme başarılıymış gibi yüklenmesini önlemek için export öncesinde önceki çıktı silinir.
+Betik; Godot sürümünü ve export template klasörünü kontrol eder, WebRTC eklentisini doğrular, GDExtension kaydını oluşturur ve APK'yı dışa aktarır. Godot gerekli kaynak import işlemini export sırasında gerçekleştirir; ayrı headless import adımı çalıştırılmaz. Herhangi bir adım başarısız olursa işlem hata koduyla durur. Eski bir APK'nın yeni derleme başarılıymış gibi yüklenmesini önlemek için export öncesinde önceki çıktı silinir.
 
 ## GitHub Actions
 
-`fps/` içindeki dosyalar veya iş akışı değiştiğinde Android APK işi otomatik çalışır. İstenirse Actions sekmesinden elle de başlatılabilir. Oluşan `polyfps-apk` artifact'i 7 gün saklanır.
+`fps/` içindeki dosyalar veya iş akışı değiştiğinde Android APK işi otomatik çalışır. İstenirse Actions sekmesinden elle de başlatılabilir. Oluşan `polyfps-apk` artifact'i 7 gün saklanır. İş akışı Node.js 24 kullanan güncel `actions/checkout` ve `actions/upload-artifact` sürümlerini kullanır.
 
 ## Çok oyunculu bağlantı
 

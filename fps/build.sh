@@ -87,12 +87,8 @@ ANDROID_RELEASE_LIBRARY="$ROOT/addons/webrtc_native/lib/libwebrtc_native.android
 grep -Fq 'android.release.arm64 = "lib/libwebrtc_native.android.template_release.arm64.so"' "$EXTENSION_FILE" ||
   fail "WebRTC GDExtension ayarinda Android ARM64 Release kutuphanesi tanimli degil"
 
-echo "==> Godot import"
-# Godot 4.5 headless import, bazi CI container'larinda tarama sonrasinda
-# upstream crash verebiliyor. APK export temiz bir ciktiyla ayrica dogrulaniyor.
-if ! "$GODOT_BIN" --headless --path "$ROOT" --import 2>&1 | tee "$LOG"; then
-  echo "::warning::Godot import komutu hata koduyla bitti; APK export dogrulamasi devam edecek"
-fi
+echo "==> Godot kaynaklari"
+echo "Kaynak import islemi Android export sirasinda yapilacak"
 
 echo "==> GDExtension kaydini sabitle"
 mkdir -p "$ROOT/.godot"
