@@ -96,7 +96,9 @@ fi
 
 echo "==> GDExtension kaydini sabitle"
 mkdir -p "$ROOT/.godot"
-printf '%s\\n' "res://addons/webrtc_native/webrtc_native.gdextension" > "$ROOT/.godot/extension_list.cfg"
+cat > "$ROOT/.godot/extension_list.cfg" <<'EXTENSION_LIST'
+res://addons/webrtc_native/webrtc_native.gdextension
+EXTENSION_LIST
 grep -Fxq "res://addons/webrtc_native/webrtc_native.gdextension" "$ROOT/.godot/extension_list.cfg" ||
   fail "WebRTC GDExtension kaydi olusturulamadi"
 
@@ -117,9 +119,9 @@ fi
 unzip -tq "$APK" || fail "APK arsiv dogrulamasi basarisiz"
 APK_CONTENTS="$TMP_DIR/apk-contents.txt"
 unzip -Z1 "$APK" > "$APK_CONTENTS" || fail "APK dosya listesi okunamadi"
-if ! grep -Eq '(^|/)libwebrtc_native\\.android\\.template_release\\.arm64\\.so "$APK_CONTENTS"; then
+if ! grep -Fq 'libwebrtc_native.android.template_release.arm64.so' "$APK_CONTENTS"; then
   echo "APK icindeki yerel kutuphaneler:"
-  grep -E '\\.so "$APK_CONTENTS" || true
+  grep -E '\.so$' "$APK_CONTENTS" || true
   fail "WebRTC Android ARM64 Release kutuphanesi APK icinde bulunamadi"
 fi
 
