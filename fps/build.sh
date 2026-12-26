@@ -79,12 +79,26 @@ mkdir -p "$ROOT/addons"
 rm -rf "$ROOT/addons/webrtc_native"
 cp -a "$TMP_DIR/webrtc/addons/webrtc_native" "$ROOT/addons/"
 
+EXTENSION_FILE="$ROOT/addons/webrtc_native/webrtc_native.gdextension"
+ANDROID_RELEASE_LIBRARY="$ROOT/addons/webrtc_native/lib/libwebrtc_native.android.template_release.arm64.so"
+
+[ -f "$EXTENSION_FILE" ] || fail "WebRTC GDExtension dosyasi bulunamadi"
+[ -f "$ANDROID_RELEASE_LIBRARY" ] || fail "WebRTC Android ARM64 Release kutuphanesi eklenti arsivinde yok"
+grep -Fq 'android.release.arm64 = "lib/libwebrtc_native.android.template_release.arm64.so"' "$EXTENSION_FILE" ||
+  fail "WebRTC GDExtension ayarinda Android ARM64 Release kutuphanesi tanimli degil"
+
 echo "==> Godot import"
 # Godot 4.5 headless import, bazi CI container'larinda tarama sonrasinda
 # upstream crash verebiliyor. APK export temiz bir ciktiyla ayrica dogrulaniyor.
 if ! "$GODOT_BIN" --headless --path "$ROOT" --import 2>&1 | tee "$LOG"; then
   echo "::warning::Godot import komutu hata koduyla bitti; APK export dogrulamasi devam edecek"
 fi
+
+echo "==> GDExtension kaydini sabitle"
+mkdir -p "$ROOT/.godot"
+printf '%s\\n' "res://addons/webrtc_native/webrtc_native.gdextension" > "$ROOT/.godot/extension_list.cfg"
+grep -Fxq "res://addons/webrtc_native/webrtc_native.gdextension" "$ROOT/.godot/extension_list.cfg" ||
+  fail "WebRTC GDExtension kaydi olusturulamadi"
 
 echo "==> Android APK export"
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-/root/debug.keystore}"
@@ -101,8 +115,12 @@ fi
 
 [ -s "$APK" ] || fail "APK olusmadi veya bos"
 unzip -tq "$APK" || fail "APK arsiv dogrulamasi basarisiz"
-if ! unzip -l "$APK" | grep -q 'libwebrtc_native'; then
-  fail "WebRTC kutuphanesi APK icinde bulunamadi"
+APK_CONTENTS="$TMP_DIR/apk-contents.txt"
+unzip -Z1 "$APK" > "$APK_CONTENTS" || fail "APK dosya listesi okunamadi"
+if ! grep -Eq '(^|/)libwebrtc_native\\.android\\.template_release\\.arm64\\.so "$APK_CONTENTS"; then
+  echo "APK icindeki yerel kutuphaneler:"
+  grep -E '\\.so "$APK_CONTENTS" || true
+  fail "WebRTC Android ARM64 Release kutuphanesi APK icinde bulunamadi"
 fi
 
 echo "==> APK hazir: $APK"
