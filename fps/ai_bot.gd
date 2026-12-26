@@ -15,11 +15,15 @@ var head_mesh: MeshInstance3D
 var accent_color := Color("55c6d9")
 var rng := RandomNumberGenerator.new()
 
-func configure(display_name: String, tint: Color, route: Array[Vector3], objective_indices: Array[int], speed := 2.6) -> void:
+func configure(display_name: String, tint: Color, route: Array, objective_indices: Array, speed := 2.6) -> void:
 	bot_name = display_name
 	accent_color = tint
-	route_points = route.duplicate()
-	objective_waypoints = objective_indices.duplicate()
+	route_points.clear()
+	for point in route:
+		route_points.append(Vector3(point))
+	objective_waypoints.clear()
+	for index in objective_indices:
+		objective_waypoints.append(int(index))
 	walk_speed = speed
 	rng.randomize()
 	if route_points.is_empty():
