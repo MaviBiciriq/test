@@ -40,7 +40,7 @@ Betik; Godot sürümünü ve export template klasörünü kontrol eder, WebRTC e
 
 ## GitHub Actions
 
-`fps/` içindeki dosyalar veya iş akışı değiştiğinde Android APK işi otomatik çalışır. İstenirse Actions sekmesinden elle de başlatılabilir. Oluşan `polyfps-apk` artifact'i 7 gün saklanır. İş akışı Node.js 24 kullanan güncel `actions/checkout` ve `actions/upload-artifact` sürümlerini kullanır.
+Android APK işi artık yalnızca GitHub Actions sekmesinden `Run workflow` ile elle başlatılır. `fps/` dosyalarına yapılan commitler otomatik derleme başlatmaz; böylece değişiklikleri biriktirip istediğin zaman tek test çalıştırabilirsin. Oluşan `polyfps-apk` artifact'i 7 gün saklanır. İş akışı Node.js 24 kullanan güncel `actions/checkout` ve `actions/upload-artifact` sürümlerini kullanır.
 
 ## Çok oyunculu bağlantı
 
