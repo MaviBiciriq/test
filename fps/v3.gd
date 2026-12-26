@@ -16,6 +16,139 @@ var chosen = 4
 var pads = {}
 var stick: Control
 var metals = {}
+var minimap: Control
+var minimap_timer = 0.0
+var minimap_enabled = true
+var graphics_quality = 1
+var fps_limit = 60
+
+func _ready():
+	load_settings()
+	super()
+	apply_graphics_settings()
+
+func load_settings():
+	var config = ConfigFile.new()
+	if config.load("user://settings.cfg") != OK:
+		return
+	graphics_quality = clampi(int(config.get_value("graphics", "quality", 1)), 0, 2)
+	fps_limit = int(config.get_value("graphics", "fps_limit", 60))
+	if not fps_limit in [0, 30, 60, 90, 120]:
+		fps_limit = 60
+	camera_fov = clampf(float(config.get_value("graphics", "camera_fov", 75.0)), 60.0, 100.0)
+	minimap_enabled = bool(config.get_value("interface", "minimap", true))
+	gyro = bool(config.get_value("controls", "gyro", true))
+	gyro_dir = -1.0 if bool(config.get_value("controls", "gyro_inverted", false)) else 1.0
+	sens = clampf(float(config.get_value("controls", "gyro_sensitivity", 1.5)), 0.5, 4.0)
+	touch_sensitivity = clampf(float(config.get_value("controls", "touch_sensitivity", 1.0)), 0.5, 2.5)
+	joystick_radius = clampf(float(config.get_value("controls", "joystick_radius", 100.0)), 70.0, 140.0)
+	invert_touch_y = bool(config.get_value("controls", "invert_touch_y", false))
+
+func save_settings():
+	var config = ConfigFile.new()
+	config.set_value("graphics", "quality", graphics_quality)
+	config.set_value("graphics", "fps_limit", fps_limit)
+	config.set_value("graphics", "camera_fov", camera_fov)
+	config.set_value("interface", "minimap", minimap_enabled)
+	config.set_value("controls", "gyro", gyro)
+	config.set_value("controls", "gyro_inverted", gyro_dir < 0.0)
+	config.set_value("controls", "gyro_sensitivity", sens)
+	config.set_value("controls", "touch_sensitivity", touch_sensitivity)
+	config.set_value("controls", "joystick_radius", joystick_radius)
+	config.set_value("controls", "invert_touch_y", invert_touch_y)
+	var save_error = config.save("user://settings.cfg")
+	if save_error != OK:
+		push_warning("Ayarlar kaydedilemedi: %s" % error_string(save_error))
+
+func apply_graphics_settings():
+	var viewport = get_viewport()
+	match graphics_quality:
+		0:
+			viewport.msaa_3d = Viewport.MSAA_DISABLED
+			viewport.scaling_3d_scale = 0.75
+		1:
+			viewport.msaa_3d = Viewport.MSAA_2X
+			viewport.scaling_3d_scale = 0.9
+		_:
+			viewport.msaa_3d = Viewport.MSAA_4X
+			viewport.scaling_3d_scale = 1.0
+	for child in get_children():
+		if child is DirectionalLight3D:
+			child.shadow_enabled = graphics_quality > 0
+	Engine.max_fps = fps_limit
+	if cam:
+		cam.fov = camera_fov
+
+func set_crouching(enabled):
+	if not player or not player_collision or not (player_collision.shape is CapsuleShape3D):
+		return
+	if enabled == is_crouching:
+		return
+
+	var capsule_shape = player_collision.shape as CapsuleShape3D
+	if enabled:
+		capsule_shape.height = 1.1
+		player_collision.position.y = 0.55
+	else:
+		capsule_shape.height = 1.8
+		player_collision.position.y = 0.9
+		if player.test_move(player.global_transform, Vector3.UP * 0.02):
+			capsule_shape.height = 1.1
+			player_collision.position.y = 0.55
+			return
+
+	is_crouching = enabled
+	if cam:
+		cam.position.y = 1.0 if is_crouching else 1.6
+	if pads.has("crouch"):
+		pads["crouch"].modulate = Color("75d6a0") if is_crouching else Color.WHITE
+
+func toggle_crouch():
+	set_crouching(not is_crouching)
+
+func minimap_point(world_position: Vector3, map_size: Vector2) -> Vector2:
+	var inner_size = map_size - Vector2(14, 14)
+	var normalized_x = clampf((world_position.x + 50.0) / 100.0, 0.0, 1.0)
+	var normalized_z = clampf((world_position.z + 50.0) / 100.0, 0.0, 1.0)
+	return Vector2(7, 7) + Vector2(normalized_x * inner_size.x, normalized_z * inner_size.y)
+
+func draw_minimap(canvas: Control):
+	var map_size = canvas.size
+	canvas.draw_rect(Rect2(Vector2.ZERO, map_size), Color(0.035, 0.045, 0.06, 0.88), true)
+	var inner_origin = Vector2(7, 7)
+	var inner_size = map_size - Vector2(14, 14)
+	canvas.draw_rect(Rect2(inner_origin, inner_size), Color("b9aa86"), true)
+
+	var cell_size = inner_size / 25.0
+	for z in range(25):
+		for x in range(25):
+			if not is_open(x, z):
+				var cell_rect = Rect2(inner_origin + Vector2(x, z) * cell_size, cell_size + Vector2(0.4, 0.4))
+				canvas.draw_rect(cell_rect, Color("55504a"), true)
+
+	for i in range(1, 5):
+		var offset_x = inner_origin.x + inner_size.x * i / 5.0
+		var offset_y = inner_origin.y + inner_size.y * i / 5.0
+		canvas.draw_line(Vector2(offset_x, inner_origin.y), Vector2(offset_x, inner_origin.y + inner_size.y), Color(1, 1, 1, 0.12), 1.0)
+		canvas.draw_line(Vector2(inner_origin.x, offset_y), Vector2(inner_origin.x + inner_size.x, offset_y), Color(1, 1, 1, 0.12), 1.0)
+
+	if player:
+		var player_point = minimap_point(player.global_position, map_size)
+		var forward = -player.global_basis.z
+		var heading = Vector2(forward.x, forward.z).normalized()
+		canvas.draw_line(player_point, player_point + heading * 10.0, Color("6fe7ff"), 3.0, true)
+		var side = Vector2(-heading.y, heading.x) * 4.0
+		var tip = player_point + heading * 10.0
+		canvas.draw_colored_polygon(PackedVector2Array([tip, player_point - heading * 4.0 + side, player_point - heading * 4.0 - side]), Color("6fe7ff"))
+		canvas.draw_circle(player_point, 4.0, Color("e9fbff"))
+
+	if enemy:
+		var enemy_point = minimap_point(enemy.global_position, map_size)
+		canvas.draw_circle(enemy_point, 4.0, Color("ff6b61"))
+		canvas.draw_arc(enemy_point, 6.0, 0.0, TAU, 24, Color(1.0, 0.55, 0.45, 0.85), 1.5, true)
+
+	canvas.draw_rect(Rect2(Vector2.ZERO, map_size), Color(1, 1, 1, 0.72), false, 2.0)
+	canvas.draw_string(ThemeDB.fallback_font, Vector2(10, 16), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
 
 # ---------- silah modelleri ----------
 func metal(size, pos, c, parent):
@@ -146,6 +279,8 @@ func start(online):
 func respawn():
 	if shop:
 		money += 600
+	if is_crouching:
+		set_crouching(false)
 	super()
 
 # ---------- HUD butonlari ----------
@@ -177,6 +312,12 @@ func icon(c, kind):
 			c.draw_arc(m, 30 * u, PI - 0.6, PI + 0.6, 12, w, 3, true)
 		"buy":
 			c.draw_string(ThemeDB.fallback_font, m + Vector2(-13,15) * u, "$", HORIZONTAL_ALIGNMENT_LEFT, -1, int(46 * u), Color("7ee787"))
+		"crouch":
+			c.draw_circle(m + Vector2(-2,-16) * u, 5 * u, w)
+			c.draw_line(m + Vector2(-2,-10) * u, m + Vector2(8,1) * u, w, 4 * u, true)
+			c.draw_line(m + Vector2(5,-1) * u, m + Vector2(-10,10) * u, w, 4 * u, true)
+			c.draw_line(m + Vector2(6,1) * u, m + Vector2(18,11) * u, w, 4 * u, true)
+			c.draw_string(ThemeDB.fallback_font, m + Vector2(-16,31) * u, "KALK" if is_crouching else "OTUR", HORIZONTAL_ALIGNMENT_LEFT, -1, int(10 * u), w)
 
 func build_hud():
 	super()
@@ -184,15 +325,28 @@ func build_hud():
 		if c is Panel:
 			c.queue_free()
 	var vs = get_viewport().get_visible_rect().size
+	var stat_label = hud.get_node_or_null("stat") as Label
+	if stat_label:
+		stat_label.position = Vector2(164, 18)
+		stat_label.add_theme_font_size_override("font_size", 22)
+
+	minimap = Control.new()
+	minimap.position = Vector2(14, 14)
+	minimap.size = Vector2(136, 136)
+	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.visible = minimap_enabled
+	minimap.draw.connect(draw_minimap.bind(minimap))
+	hud.add_child(minimap)
+
 	stick = Control.new()
 	stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stick.draw.connect(func():
 		if move_id >= 0:
-			stick.draw_circle(origin, 100, Color(1,1,1,0.1))
-			stick.draw_arc(origin, 100, 0, TAU, 64, Color(1,1,1,0.35), 3, true)
-			stick.draw_circle(origin + move * 100, 42, Color(1,1,1,0.55)))
+			stick.draw_circle(origin, joystick_radius, Color(1,1,1,0.1))
+			stick.draw_arc(origin, joystick_radius, 0, TAU, 64, Color(1,1,1,0.35), 3, true)
+			stick.draw_circle(origin + move * joystick_radius, joystick_radius * 0.42, Color(1,1,1,0.55)))
 	hud.add_child(stick)
-	for d in [["fire",vs - Vector2(200,230),82],["jump",vs - Vector2(80,120),56],["reload",vs - Vector2(230,75),52],["next",vs - Vector2(75,300),50],["gyro",Vector2(vs.x - 65,65),38],["buy",Vector2(vs.x - 165,65),38]]:
+	for d in [["fire",vs - Vector2(200,230),82],["jump",vs - Vector2(80,120),56],["reload",vs - Vector2(230,75),52],["next",vs - Vector2(75,300),50],["gyro",Vector2(vs.x - 65,65),38],["buy",Vector2(vs.x - 165,65),38],["crouch",Vector2(vs.x - 265,65),38]]:
 		var p = Control.new()
 		p.size = Vector2.ONE * d[2] * 2
 		p.position = d[1] - p.size / 2
@@ -303,6 +457,145 @@ func buy():
 	equip(chosen)
 	shop.hide()
 
+func build_menu():
+	super()
+	var settings_page = pages[2]
+	for child_index in range(settings_page.get_child_count() - 1, 0, -1):
+		settings_page.get_child(child_index).queue_free()
+
+	var settings_scroll = ScrollContainer.new()
+	settings_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	settings_page.add_child(settings_scroll)
+	var settings_box = VBoxContainer.new()
+	settings_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings_box.add_theme_constant_override("separation", 8)
+	settings_scroll.add_child(settings_box)
+
+	label("Grafik", 24, settings_box)
+	var graphics_row = row(settings_box)
+	label("Kalite", 18, graphics_row)
+	var graphics_option = OptionButton.new()
+	graphics_option.add_item("Ekonomi")
+	graphics_option.add_item("Dengeli")
+	graphics_option.add_item("Yüksek")
+	graphics_option.select(graphics_quality)
+	graphics_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	graphics_row.add_child(graphics_option)
+	graphics_option.item_selected.connect(func(index):
+		graphics_quality = index
+		apply_graphics_settings()
+		save_settings()
+	)
+
+	var fps_row = row(settings_box)
+	label("FPS sınırı", 18, fps_row)
+	var fps_option = OptionButton.new()
+	var fps_values = [30, 60, 90, 120, 0]
+	for value in fps_values:
+		fps_option.add_item("Sınırsız" if value == 0 else "%d FPS" % value)
+	fps_option.select(maxi(fps_values.find(fps_limit), 0))
+	fps_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fps_row.add_child(fps_option)
+	fps_option.item_selected.connect(func(index):
+		fps_limit = fps_values[index]
+		apply_graphics_settings()
+		save_settings()
+	)
+
+	label("Görüş açısı", 18, settings_box)
+	var fov_slider = HSlider.new()
+	fov_slider.min_value = 60
+	fov_slider.max_value = 100
+	fov_slider.step = 1
+	fov_slider.value = camera_fov
+	fov_slider.custom_minimum_size.y = 34
+	fov_slider.value_changed.connect(func(value):
+		camera_fov = value
+		if cam:
+			cam.fov = camera_fov
+		save_settings()
+	)
+	settings_box.add_child(fov_slider)
+
+	label("Kontroller", 24, settings_box)
+	var gyro_toggle = CheckButton.new()
+	gyro_toggle.text = "Jiroskopu kullan"
+	gyro_toggle.button_pressed = gyro
+	gyro_toggle.toggled.connect(func(on):
+		gyro = on
+		save_settings()
+	)
+	settings_box.add_child(gyro_toggle)
+
+	var gyro_invert = CheckButton.new()
+	gyro_invert.text = "Jiroskop yönünü ters çevir"
+	gyro_invert.button_pressed = gyro_dir < 0.0
+	gyro_invert.toggled.connect(func(on):
+		gyro_dir = -1.0 if on else 1.0
+		save_settings()
+	)
+	settings_box.add_child(gyro_invert)
+
+	var touch_invert = CheckButton.new()
+	touch_invert.text = "Dokunmatik dikey ekseni ters çevir"
+	touch_invert.button_pressed = invert_touch_y
+	touch_invert.toggled.connect(func(on):
+		invert_touch_y = on
+		save_settings()
+	)
+	settings_box.add_child(touch_invert)
+
+	var map_toggle = CheckButton.new()
+	map_toggle.text = "Mini haritayı göster"
+	map_toggle.button_pressed = minimap_enabled
+	map_toggle.toggled.connect(func(on):
+		minimap_enabled = on
+		if minimap != null:
+			minimap.visible = on and (shop == null or not shop.visible)
+		save_settings()
+	)
+	settings_box.add_child(map_toggle)
+
+	label("Jiroskop hassasiyeti", 18, settings_box)
+	var gyro_slider = HSlider.new()
+	gyro_slider.min_value = 0.5
+	gyro_slider.max_value = 4.0
+	gyro_slider.step = 0.1
+	gyro_slider.value = sens
+	gyro_slider.custom_minimum_size.y = 34
+	gyro_slider.value_changed.connect(func(value):
+		sens = value
+		save_settings()
+	)
+	settings_box.add_child(gyro_slider)
+
+	label("Dokunmatik bakış hassasiyeti", 18, settings_box)
+	var touch_slider = HSlider.new()
+	touch_slider.min_value = 0.5
+	touch_slider.max_value = 2.5
+	touch_slider.step = 0.1
+	touch_slider.value = touch_sensitivity
+	touch_slider.custom_minimum_size.y = 34
+	touch_slider.value_changed.connect(func(value):
+		touch_sensitivity = value
+		save_settings()
+	)
+	settings_box.add_child(touch_slider)
+
+	label("Hareket çubuğu boyutu", 18, settings_box)
+	var stick_slider = HSlider.new()
+	stick_slider.min_value = 70
+	stick_slider.max_value = 140
+	stick_slider.step = 5
+	stick_slider.value = joystick_radius
+	stick_slider.custom_minimum_size.y = 34
+	stick_slider.value_changed.connect(func(value):
+		joystick_radius = value
+		save_settings()
+	)
+	settings_box.add_child(stick_slider)
+
 func _input(e):
 	if player and e is InputEventScreenTouch and e.pressed:
 		if shop.visible:
@@ -311,6 +604,9 @@ func _input(e):
 			if btn[k].has_point(e.position):
 				pads[k].scale = Vector2.ONE * 0.85
 				pads[k].create_tween().tween_property(pads[k], "scale", Vector2.ONE, 0.18)
+		if btn.crouch.has_point(e.position):
+			toggle_crouch()
+			return
 		if btn.buy.has_point(e.position):
 			move = Vector2.ZERO
 			move_id = -1
@@ -332,6 +628,12 @@ func _physics_process(dt):
 	if kills > last_kills:
 		money += 1500
 	last_kills = kills
-	holder.rotation.y += dt * 0.8
+	if shop.visible:
+		holder.rotation.y += dt * 0.8
+	minimap.visible = minimap_enabled and not shop.visible
+	minimap_timer += dt
+	if minimap_timer >= 0.12:
+		minimap.queue_redraw()
+		minimap_timer = 0.0
 	stick.queue_redraw()
 	hud.get_node("stat").text = "♥ %d    $%d    %s  %s    SKOR %d" % [hp, money, GUNS[gi][0], "" if gi == 0 else str(mags[gi]), kills]
