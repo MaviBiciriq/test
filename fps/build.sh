@@ -4,6 +4,12 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
+LOG=/tmp/export.log
+touch "$LOG"
+fail() { echo "::error::$1%0A$(grep -vE 'fontconfig|get_system_font|^\[' "$LOG" | tail -n 25 | sed ':a;N;$!ba;s/\n/%0A/g')"; exit 1; }
+
+apt-get update -qq && apt-get install -y -qq libfontconfig1 >/dev/null || true
+adb start-server >/dev/null 2>&1 || true
 
 echo "==> Godot sablonlari"
 VER="$(ls /root/.local/share/godot/export_templates | head -n1)"
@@ -17,21 +23,22 @@ echo "==> WebRTC eklentisi"
 API="https://api.github.com/repos/godotengine/webrtc-native/releases/latest"
 JSON="$(wget -qO- --header="Authorization: Bearer ${TOKEN:-}" "$API")"
 URL="$(printf '%s\n' "$JSON" | grep -oE 'https://[^"]*/godot-extension-webrtc_native\.zip"' | head -n1 | tr -d '"')"
-[ -n "$URL" ] || { echo "HATA: WebRTC paketi bulunamadi"; exit 1; }
+[ -n "$URL" ] || fail "WebRTC paketi bulunamadi"
 wget -qO "$TMP_DIR/webrtc.zip" "$URL"
 unzip -q "$TMP_DIR/webrtc.zip" -d "$TMP_DIR/w"
-[ -d "$TMP_DIR/w/addons/webrtc_native" ] || { echo "HATA: paket yapisi beklenenden farkli"; exit 1; }
+[ -d "$TMP_DIR/w/addons/webrtc_native" ] || fail "paket yapisi beklenenden farkli"
 cp -a "$TMP_DIR/w/addons" "$ROOT/"
 
 echo "==> Import"
-godot --headless --path "$ROOT" --import
+# Godot 4.5 import sonunda cokebiliyor; APK asagida ayrica dogrulaniyor
+godot --headless --path "$ROOT" --import || echo "::warning::import coktu, devam ediliyor"
+mkdir -p "$ROOT/.godot"
+echo "res://addons/webrtc_native/webrtc_native.gdextension" > "$ROOT/.godot/extension_list.cfg"
 
 echo "==> APK (release)"
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/root/debug.keystore
 export GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey
 export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
-godot --headless --path "$ROOT" --export-release Android "$ROOT/build.apk"
-[ -s "$ROOT/build.apk" ] || { echo "HATA: APK olusmadi"; exit 1; }
-
-echo "==> WebRTC APK icinde mi?"
-unzip -l "$ROOT/build.apk" | grep 'libwebrtc_native' || { echo "HATA: WebRTC kutuphanesi APK icinde yok"; exit 1; }
+godot --headless --path "$ROOT" --export-release Android "$ROOT/build.apk" 2>&1 | tee "$LOG" || echo "::warning::godot hata koduyla cikti"
+[ -s "$ROOT/build.apk" ] && unzip -tq "$ROOT/build.apk" || fail "APK olusmadi"
+unzip -l "$ROOT/build.apk" | grep 'libwebrtc_native' || fail "WebRTC APK icinde yok"
