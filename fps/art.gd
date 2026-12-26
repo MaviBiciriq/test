@@ -11,6 +11,55 @@ var legs = []
 var shot_sound: AudioStreamWAV
 var hurt: ColorRect
 var marker: Label
+var gyro_bias := Vector3.ZERO
+var gyro_filtered := Vector3.ZERO
+var gyro_deadzone := 0.055
+var gyro_still_threshold := 0.16
+
+func read_stable_gyro(delta: float) -> Vector3:
+	var raw = Input.get_gyroscope()
+	if raw.length() < gyro_still_threshold:
+		var bias_weight = clampf(delta * 1.4, 0.0, 1.0)
+		gyro_bias = gyro_bias.lerp(raw, bias_weight)
+		gyro_filtered = gyro_filtered.lerp(Vector3.ZERO, clampf(delta * 22.0, 0.0, 1.0))
+		return Vector3.ZERO
+
+	var corrected = raw - gyro_bias
+	for axis in 3:
+		var value = corrected[axis]
+		if absf(value) <= gyro_deadzone:
+			corrected[axis] = 0.0
+		else:
+			corrected[axis] = signf(value) * (absf(value) - gyro_deadzone)
+
+	gyro_filtered = gyro_filtered.lerp(corrected, clampf(delta * 16.0, 0.0, 1.0))
+	return gyro_filtered
+
+func draw_brand_mark(canvas: Control) -> void:
+	var size = canvas.size
+	var center = size * 0.5
+	canvas.draw_rect(Rect2(Vector2.ZERO, size), Color("101c29"), true, 14.0)
+	canvas.draw_rect(Rect2(Vector2(2, 2), size - Vector2(4, 4)), Color("263c50"), false, 2.0, true)
+	var outer = PackedVector2Array([
+		center + Vector2(0, -25),
+		center + Vector2(22, -12),
+		center + Vector2(22, 13),
+		center + Vector2(0, 27),
+		center + Vector2(-22, 13),
+		center + Vector2(-22, -12)
+	])
+	canvas.draw_colored_polygon(outer, Color("2d8eae"))
+	var inner = PackedVector2Array([
+		center + Vector2(0, -16),
+		center + Vector2(13, -8),
+		center + Vector2(13, 8),
+		center + Vector2(0, 16),
+		center + Vector2(-13, 8),
+		center + Vector2(-13, -8)
+	])
+	canvas.draw_colored_polygon(inner, Color("d8f4f5"))
+	canvas.draw_line(center + Vector2(-8, 0), center + Vector2(8, 0), Color("173247"), 3.0, true)
+	canvas.draw_line(center + Vector2(0, -8), center + Vector2(0, 8), Color("173247"), 3.0, true)
 
 # prosedurel dokular: tugla, sandik, kum/tas
 func mat(c):
@@ -132,18 +181,40 @@ func build_menu():
 	menu = Control.new()
 	ui.add_child(menu)
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var viewport_size = get_viewport().get_visible_rect().size
+	var card_size = Vector2(minf(viewport_size.x - 32.0, 540.0), minf(viewport_size.y - 32.0, 688.0))
 	var card = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", style(Color(0.07,0.08,0.12,0.86), 24))
-	card.position = Vector2(-600, 16)
-	card.custom_minimum_size = Vector2(540, 688)
+	card.add_theme_stylebox_override("panel", style(Color("0b121b"), 24))
+	card.custom_minimum_size = card_size
+	card.size = card_size
+	card.position = (viewport_size - card_size) * 0.5
 	menu.add_child(card)
+
 	var v = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	card.add_child(v)
-	label("POLY FPS", 54, v)
-	label("1v1  •  Peer to peer", 22, v, Color("60cdff"))
+
+	var brand = row(v)
+	var mark = Control.new()
+	mark.custom_minimum_size = Vector2(68, 68)
+	mark.draw.connect(draw_brand_mark.bind(mark))
+	brand.add_child(mark)
+	var brand_text = VBoxContainer.new()
+	brand_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brand_text.add_theme_constant_override("separation", 0)
+	brand.add_child(brand_text)
+	label("POLY", 38, brand_text, Color("f2f7fb"))
+	label("FIELD OPERATIONS", 14, brand_text, Color("60cdff"))
+	label("1v1  •  Peer to peer", 18, v, Color("91a6b7"))
+
+	var divider = ColorRect.new()
+	divider.color = Color(1, 1, 1, 0.12)
+	divider.custom_minimum_size.y = 1
+	v.add_child(divider)
+
 	var play_b = button("ANTRENMAN", v, func(): start(false))
-	play_b.add_theme_stylebox_override("normal", style(Color("0078d4"), 8))
+	play_b.add_theme_stylebox_override("normal", style(Color("126b91"), 8))
 	var r = row(v)
 	button("Oda kur", r, func(): net(true))
 	button("Katıl", r, func(): net(false))
@@ -156,26 +227,32 @@ func build_menu():
 	box.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	box.placeholder_text = "Bağlantı kodu"
 	v.add_child(box)
-	label("Jiroskop hassasiyeti", 20, v)
+	label("Jiroskop hassasiyeti", 18, v)
 	var sl = HSlider.new()
 	sl.min_value = 0.5
 	sl.max_value = 4.0
 	sl.step = 0.1
 	sl.value = sens
-	sl.custom_minimum_size.y = 36
+	sl.custom_minimum_size.y = 34
 	sl.value_changed.connect(func(x): sens = x)
 	v.add_child(sl)
-	button("Jiroskop yönünü çevir", v, func(): gyro_dir *= -1)
-	card.create_tween().tween_property(card, "position:x", 32.0, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	button("Jiroskop yönünü çevir", v, func():
+		gyro_dir *= -1.0
+		gyro_bias = Vector3.ZERO
+		gyro_filtered = Vector3.ZERO
+	)
+
+	card.modulate.a = 0.0
+	card.create_tween().tween_property(card, "modulate:a", 1.0, 0.35)
 
 func start(online):
 	if player:
 		return
 	super(online)
 	menu_cam.queue_free()
-	for c in enemy.get_children():
-		if c is MeshInstance3D:
-			c.queue_free()
+	if enemy == null:
+		return
+
 	var cloth = Color("4a5a3a")
 	var dark = Color("26282c")
 	var skin = Color("e0aa7a")
@@ -278,23 +355,23 @@ func _physics_process(dt):
 		menu_cam.position = Vector3(sin(spin) * 36, 17, cos(spin) * 36)
 		menu_cam.look_at(Vector3(0,2,0))
 		return
+
 	if gyro:
-		# yatay tutusta eksenler yer degistirir
-		var g = Input.get_gyroscope() * dt * gyro_dir * sens
-		look(g.y, g.x)
-	var keep = gyro
+		var motion = read_stable_gyro(dt) * dt * gyro_dir * sens
+		look(motion.y, motion.x)
+
+	var keep_gyro = gyro
 	gyro = false
 	super(dt)
-	gyro = keep
-	if not enemy.get_meta("online"):
-		spin += dt * 0.7
-		enemy.position = Vector3(sin(spin) * 9, 0, cos(spin) * 9)
-		enemy.rotation.y = spin - PI / 2
-	var moved = enemy.position.distance_to(last_pos)
-	last_pos = enemy.position
-	walk += moved * 3.0
-	for i in legs.size():
-		legs[i].rotation.x = sin(walk + i * PI) * 0.6 if moved > 0.005 else 0.0
+	gyro = keep_gyro
+
+	if enemy != null:
+		var moved = enemy.position.distance_to(last_pos)
+		last_pos = enemy.position
+		walk += moved * 3.0
+		for i in legs.size():
+			legs[i].rotation.x = sin(walk + i * PI) * 0.6 if moved > 0.005 else 0.0
+
 	if hp < last_hp:
 		hurt.color.a = 0.45
 	last_hp = hp
