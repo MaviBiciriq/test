@@ -9,28 +9,10 @@ jobs:
     container: barichello/godot-ci:4.3
     steps:
       - uses: actions/checkout@v4
-      - name: Sablonlar
-        run: |
-          mkdir -p ~/.local/share/godot/export_templates ~/.config
-          mv /root/.config/godot ~/.config/godot
-          mv /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/4.3.stable
-      - name: WebRTC eklentisi
+      - name: Derle
         env:
           TOKEN: ${{ github.token }}
-        run: |
-          mkdir /tmp/w && cd /tmp/w
-          for u in $(curl -sfL -H "Authorization: Bearer $TOKEN" https://api.github.com/repos/godotengine/webrtc-native/releases/latest | grep -o 'https://[^"]*\.zip'); do
-            curl -sfLO "$u"
-          done
-          for z in *.zip; do unzip -qo "$z"; done
-          f=$(find /tmp/w -name '*.gdextension' | head -n1)
-          cp -r "$(dirname "$f")" "$GITHUB_WORKSPACE/fps/webrtc"
-      - name: Derle
-        run: |
-          cd fps
-          godot --headless --import || true
-          godot --headless --export-debug Android build.apk
-          test -f build.apk
+        run: bash fps/build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: polyfps-apk
