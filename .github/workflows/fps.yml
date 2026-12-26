@@ -1,10 +1,6 @@
 name: FPS APK
 
 on:
-  push:
-    branches: [chatgpt]
-    paths:
-      - ".github/workflows/fps.yml"
   workflow_dispatch:
 
 permissions:
