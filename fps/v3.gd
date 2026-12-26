@@ -465,6 +465,9 @@ func build_hud():
 	minimap.draw.connect(draw_minimap.bind(minimap))
 	hud.add_child(minimap)
 
+	bot_status_label = label("AI KURYELER: 0", 13, hud, Color("f3c76b"))
+	bot_status_label.position = Vector2(16, 154)
+
 	stick = Control.new()
 	stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stick.draw.connect(func():
@@ -473,7 +476,7 @@ func build_hud():
 			stick.draw_arc(origin, joystick_radius, 0, TAU, 64, Color(1,1,1,0.35), 3, true)
 			stick.draw_circle(origin + move * joystick_radius, joystick_radius * 0.42, Color(1,1,1,0.55)))
 	hud.add_child(stick)
-	for d in [["fire",vs - Vector2(200,230),82],["jump",vs - Vector2(80,120),56],["reload",vs - Vector2(230,75),52],["next",vs - Vector2(75,300),50],["gyro",Vector2(vs.x - 65,65),38],["buy",Vector2(vs.x - 165,65),38],["crouch",Vector2(vs.x - 265,65),38]]:
+	for d in [["fire",vs - Vector2(200,230),82],["jump",vs - Vector2(80,120),56],["reload",vs - Vector2(230,75),52],["next",vs - Vector2(75,300),50],["gyro",Vector2(vs.x - 65,65),38],["buy",Vector2(vs.x - 165,65),38],["crouch",Vector2(vs.x - 265,65),38],["relay",Vector2(vs.x * 0.5,vs.y - 105),48]]:
 		var p = Control.new()
 		p.size = Vector2.ONE * d[2] * 2
 		p.position = d[1] - p.size / 2
@@ -484,6 +487,30 @@ func build_hud():
 		pads[d[0]] = p
 		btn[d[0]] = p.get_rect()
 	build_shop(vs)
+
+	relay_panel = PanelContainer.new()
+	relay_panel.add_theme_stylebox_override("panel", style(Color("0a1924", 0.94), 12))
+	relay_panel.position = Vector2((vs.x - 340.0) * 0.5, vs.y - 205.0)
+	relay_panel.size = Vector2(340, 88)
+	relay_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(relay_panel)
+	var relay_content = VBoxContainer.new()
+	relay_content.add_theme_constant_override("separation", 6)
+	relay_panel.add_child(relay_content)
+	relay_label = label("VERİ BAĞLANTISI  ·  BASILI TUT", 15, relay_content, Color("b8faff"))
+	relay_bar = ProgressBar.new()
+	relay_bar.min_value = 0
+	relay_bar.max_value = 100
+	relay_bar.value = 0
+	relay_bar.show_percentage = false
+	relay_bar.custom_minimum_size.y = 14
+	relay_bar.add_theme_stylebox_override("background", style(Color("233442"), 5))
+	relay_bar.add_theme_stylebox_override("fill", style(Color("45dce8"), 5))
+	relay_content.add_child(relay_bar)
+	relay_panel.hide()
+	pads["relay"].hide()
+	if bot_status_label:
+		bot_status_label.text = "AI KURYELER: 0"
 
 # ---------- satin alma menusu ----------
 func build_shop(vs):
