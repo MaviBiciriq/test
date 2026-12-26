@@ -1,31 +1,19 @@
 name: FPS APK
-
 on:
   push:
-    paths:
-      - "fps/**"
-      - ".github/workflows/fps.yml"
+    paths: ['fps/**', '.github/workflows/fps.yml']
   workflow_dispatch:
-
-permissions:
-  contents: read
-
 jobs:
   apk:
-    name: Build Android APK
     runs-on: ubuntu-latest
-    container:
-      image: barichello/godot-ci:4.3
+    container: barichello/godot-ci:4.5
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Build APK
+      - uses: actions/checkout@v4
+      - name: Derle
+        env:
+          TOKEN: ${{ github.token }}
         run: bash fps/build.sh
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: polyfps-apk
           path: fps/build.apk
-          if-no-files-found: error
