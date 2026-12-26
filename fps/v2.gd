@@ -206,8 +206,7 @@ func build_hud():
 func _input(e):
 	if player and e is InputEventScreenTouch and e.pressed and btn.next.has_point(e.position):
 		picker.visible = not picker.visible
-		move = Vector2.ZERO
-		fire_id = -1
+		clear_touch_state()
 		return
 	if picker and picker.visible:
 		return
