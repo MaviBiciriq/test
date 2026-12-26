@@ -410,9 +410,9 @@ func start(online):
 func respawn():
 	if shop:
 		money += 600
+	super()
 	if is_crouching:
 		set_crouching(false)
-	super()
 
 # ---------- HUD butonlari ----------
 func icon(c, kind):
