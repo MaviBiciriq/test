@@ -391,6 +391,7 @@ func start(online):
 	build_data_terminal()
 	if not online:
 		spawn_objective_bots()
+	refresh()
 
 func respawn():
 	if shop:
@@ -490,7 +491,7 @@ func build_hud():
 
 	relay_panel = PanelContainer.new()
 	relay_panel.add_theme_stylebox_override("panel", style(Color("0a1924", 0.94), 12))
-	relay_panel.position = Vector2((vs.x - 340.0) * 0.5, vs.y - 205.0)
+	relay_panel.position = Vector2((vs.x - 340.0) * 0.5, vs.y - 245.0)
 	relay_panel.size = Vector2(340, 88)
 	relay_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(relay_panel)
