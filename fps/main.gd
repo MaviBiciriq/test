@@ -22,7 +22,12 @@ var player_collision: CollisionShape3D
 var cam: Camera3D
 var gun: Node3D
 var is_crouching = false
+var camera_target_y = 1.6
 var camera_fov = 75.0
+var jump_buffer_timer = 0.0
+var coyote_timer = 0.0
+var was_on_floor = false
+var landing_offset = 0.0
 var touch_sensitivity = 1.0
 var joystick_radius = 100.0
 var invert_touch_y = false
@@ -371,8 +376,7 @@ func _input(e):
 				fire_id = e.index
 				shoot()
 			elif btn.jump.has_point(e.position):
-				if player.is_on_floor():
-					player.velocity.y = 5.0
+				jump_buffer_timer = 0.14
 			elif btn.reload.has_point(e.position):
 				reload()
 			elif btn.next.has_point(e.position):
@@ -410,15 +414,67 @@ func _physics_process(dt):
 		look(g.x * dt * gyro_dir, -g.y * dt * gyro_dir)
 	if fire_id >= 0 and W[wi][5]:
 		shoot()
-	var dir = player.basis * Vector3(move.x, 0, move.y)
-	var move_speed = 4.4 if is_crouching else 7.0
-	player.velocity.x = dir.x * move_speed
-	player.velocity.z = dir.z * move_speed
-	player.velocity.y -= 14.0 * dt
+
+	jump_buffer_timer = maxf(jump_buffer_timer - dt, 0.0)
+	var grounded_before_move = player.is_on_floor()
+	if grounded_before_move:
+		coyote_timer = 0.12
+	else:
+		coyote_timer = maxf(coyote_timer - dt, 0.0)
+
+	if jump_buffer_timer > 0.0 and coyote_timer > 0.0 and not is_crouching:
+		player.velocity.y = 5.2
+		jump_buffer_timer = 0.0
+		coyote_timer = 0.0
+	elif grounded_before_move and player.velocity.y < 0.0:
+		player.velocity.y = -0.5
+	else:
+		player.velocity.y -= 18.0 * dt
+
+	var input_vector = Vector3(move.x, 0.0, move.y)
+	if input_vector.length_squared() > 1.0:
+		input_vector = input_vector.normalized()
+	var wish_direction = player.global_basis * input_vector
+	wish_direction.y = 0.0
+	if wish_direction.length_squared() > 0.0001:
+		wish_direction = wish_direction.normalized()
+
+	var top_speed = 3.4 if is_crouching else 6.4
+	var target_horizontal = wish_direction * top_speed
+	var horizontal_velocity = Vector3(player.velocity.x, 0.0, player.velocity.z)
+	var has_move_input = input_vector.length_squared() > 0.0025
+	var acceleration = 22.0 if grounded_before_move else 7.0
+	var deceleration = 19.0 if grounded_before_move else 1.8
+	horizontal_velocity = horizontal_velocity.move_toward(
+		target_horizontal if has_move_input else Vector3.ZERO,
+		(acceleration if has_move_input else deceleration) * dt
+	)
+	player.velocity.x = horizontal_velocity.x
+	player.velocity.z = horizontal_velocity.z
+
+	var vertical_speed_before_slide = player.velocity.y
 	player.move_and_slide()
-	bob += dt * 10.0 * move.length()
-	gun.position.x = 0.25 + sin(bob) * 0.012
-	gun.position.z = lerp(gun.position.z, -0.4, dt * 12.0)
+	var grounded_after_move = player.is_on_floor()
+	if not was_on_floor and grounded_after_move and vertical_speed_before_slide < -1.0:
+		landing_offset = minf(absf(vertical_speed_before_slide) * 0.012, 0.12)
+	was_on_floor = grounded_after_move
+
+	var horizontal_speed = Vector2(player.velocity.x, player.velocity.z).length()
+	var move_amount = clampf(horizontal_speed / 6.4, 0.0, 1.0)
+	if grounded_after_move and horizontal_speed > 0.12:
+		bob += dt * horizontal_speed * 1.65
+	var target_bob_y = absf(sin(bob * 2.0)) * 0.026 * move_amount if grounded_after_move else 0.0
+	var target_bob_x = cos(bob) * 0.014 * move_amount if grounded_after_move else 0.0
+	landing_offset = move_toward(landing_offset, 0.0, dt * 0.55)
+
+	cam.position.y = lerpf(cam.position.y, camera_target_y + target_bob_y - landing_offset, minf(dt * 12.0, 1.0))
+	cam.position.x = lerpf(cam.position.x, target_bob_x, minf(dt * 10.0, 1.0))
+	var strafe_speed = player.velocity.dot(player.global_basis.x)
+	var target_roll = clampf(-strafe_speed * 0.0035, -0.025, 0.025)
+	cam.rotation.z = lerp_angle(cam.rotation.z, target_roll, minf(dt * 8.0, 1.0))
+
+	gun.position.x = lerpf(gun.position.x, 0.25 + target_bob_x * 0.65, minf(dt * 10.0, 1.0))
+	gun.position.z = lerpf(gun.position.z, -0.4, minf(dt * 12.0, 1.0))
 	hud.get_node("stat").text = "CAN %d   %s  %s   SKOR %d" % [hp, W[wi][0], "" if wi == 0 else str(ammo[wi]), kills]
 	if enemy.get_meta("online") and multiplayer.get_peers().size() > 0:
 		state.rpc(player.position, player.rotation.y)
