@@ -911,6 +911,39 @@ func _physics_process(dt):
 	last_kills = kills
 	if shop.visible:
 		holder.rotation.y += dt * 0.8
+
+	var near_relay = is_near_relay()
+	if relay_panel:
+		relay_panel.visible = near_relay and not shop.visible
+	if pads.has("relay"):
+		pads["relay"].visible = near_relay and not relay_complete and not shop.visible
+
+	if near_relay and not relay_complete and not shop.visible:
+		if relay_hold_id >= 0:
+			relay_progress = minf(relay_progress + dt / 3.0, 1.0)
+		else:
+			relay_progress = maxf(relay_progress - dt * 0.38, 0.0)
+	elif relay_hold_id >= 0:
+		relay_hold_id = -1
+		relay_progress = maxf(relay_progress - dt * 0.55, 0.0)
+
+	if relay_bar:
+		relay_bar.value = relay_progress * 100.0
+	if relay_progress >= 1.0 and not relay_complete:
+		relay_complete = true
+		relay_hold_id = -1
+		money += 500
+		if relay_label:
+			relay_label.text = "VERİ AKTARILDI  ·  +$500"
+		refresh()
+	elif relay_label and not relay_complete:
+		relay_label.text = "VERİ BAĞLANTISI  ·  BASILI TUT"
+
+	if bot_status_timer > 0.0:
+		bot_status_timer = maxf(bot_status_timer - dt, 0.0)
+		if bot_status_timer == 0.0 and bot_status_label:
+			bot_status_label.text = "AI KURYELER: %d AKTİF" % bots.size()
+
 	minimap.visible = minimap_enabled and not shop.visible
 	minimap_timer += dt
 	if minimap_timer >= 0.12:
