@@ -1,5 +1,6 @@
 extends "res://fix.gd"
 
+const BOT_SCRIPT = preload("res://ai_bot.gd")
 const PRICE = [0,200,700,1500,2700,3100,4750,200,2350,1200,2050,3300,1050,2000,1700,5200]
 const CATS = {"Tabanca":[1,7,2], "SMG":[3,9,8], "Tüfek":[10,4,5,11], "Nişancı":[14,6], "Ağır":[12,13,15]}
 
