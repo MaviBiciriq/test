@@ -18,8 +18,14 @@ var box: TextEdit
 var conn: WebRTCPeerConnection
 var cands = []
 var player: CharacterBody3D
+var player_collision: CollisionShape3D
 var cam: Camera3D
 var gun: Node3D
+var is_crouching = false
+var camera_fov = 75.0
+var touch_sensitivity = 1.0
+var joystick_radius = 100.0
+var invert_touch_y = false
 var enemy: StaticBody3D
 var wi = 4
 var ammo = []
@@ -213,9 +219,11 @@ func start(online):
 	menu.hide()
 	player = CharacterBody3D.new()
 	capsule(player)
+	player_collision = player.get_node("CollisionShape3D") as CollisionShape3D
+	is_crouching = false
 	cam = Camera3D.new()
 	cam.position.y = 1.6
-	cam.fov = 75
+	cam.fov = camera_fov
 	player.add_child(cam)
 	add_child(player)
 	respawn()
@@ -386,9 +394,12 @@ func _input(e):
 				look_id = -1
 	elif e is InputEventScreenDrag:
 		if e.index == move_id:
-			move = ((e.position - origin) / 100.0).limit_length(1.0)
+			move = ((e.position - origin) / maxf(joystick_radius, 1.0)).limit_length(1.0)
 		elif e.index == look_id or e.index == fire_id:
-			look(-e.relative.x * 0.004, -e.relative.y * 0.004)
+			var look_y = -e.relative.y * 0.004 * touch_sensitivity
+			if invert_touch_y:
+				look_y = -look_y
+			look(-e.relative.x * 0.004 * touch_sensitivity, look_y)
 
 func _physics_process(dt):
 	if not player:
@@ -400,8 +411,9 @@ func _physics_process(dt):
 	if fire_id >= 0 and W[wi][5]:
 		shoot()
 	var dir = player.basis * Vector3(move.x, 0, move.y)
-	player.velocity.x = dir.x * 7.0
-	player.velocity.z = dir.z * 7.0
+	var move_speed = 4.4 if is_crouching else 7.0
+	player.velocity.x = dir.x * move_speed
+	player.velocity.z = dir.z * move_speed
 	player.velocity.y -= 14.0 * dt
 	player.move_and_slide()
 	bob += dt * 10.0 * move.length()
