@@ -152,48 +152,123 @@ func build_menu():
 
 func net(host):
 	if conn:
+		info.text = "Bir baglanti zaten hazirlaniyor"
 		return
+
+	cands.clear()
 	var rtc = WebRTCMultiplayerPeer.new()
-	if host:
-		rtc.create_server()
-	else:
-		rtc.create_client(2)
-	conn = WebRTCPeerConnection.new()
-	var err = conn.initialize({"iceServers":[{"urls":["stun:stun.l.google.com:19302"]}]})
-	if err != OK:
-		info.text = "WebRTC baslatilamadi"
+	var peer_error = rtc.create_server() if host else rtc.create_client(2)
+	if peer_error != OK:
+		info.text = "Multiplayer baslatilamadi: %s" % error_string(peer_error)
 		return
+
+	var peer = WebRTCPeerConnection.new()
+	var init_error = peer.initialize({"iceServers":[{"urls":["stun:stun.l.google.com:19302"]}]})
+	if init_error != OK:
+		peer.close()
+		info.text = "WebRTC baslatilamadi: %s" % error_string(init_error)
+		return
+
+	var add_error = rtc.add_peer(peer, 2 if host else 1)
+	if add_error != OK:
+		peer.close()
+		info.text = "WebRTC eslestirmesi basarisiz: %s" % error_string(add_error)
+		return
+
+	conn = peer
 	conn.ice_candidate_created.connect(func(m, i, n): cands.append([m, i, n]))
 	conn.session_description_created.connect(on_desc)
-	rtc.add_peer(conn, 2 if host else 1)
 	multiplayer.multiplayer_peer = rtc
+
 	if host:
-		info.text = "Kod hazirlaniyor..."
-		conn.create_offer()
+		info.text = "Baglanti kodu hazirlaniyor..."
+		var offer_error = conn.create_offer()
+		if offer_error != OK:
+			info.text = "Teklif olusturulamadi: %s" % error_string(offer_error)
 	else:
 		info.text = "Kurucunun kodunu yapistir, sonra uygula"
 
 func on_desc(type, sdp):
-	conn.set_local_description(type, sdp)
-	await get_tree().create_timer(4.0).timeout
+	var active_conn = conn
+	if active_conn == null:
+		return
+
+	var local_error = active_conn.set_local_description(type, sdp)
+	if local_error != OK:
+		info.text = "Yerel baglanti aciklamasi ayarlanamadi: %s" % error_string(local_error)
+		return
+
+	# Sabit 4 saniye beklemek yerine ICE adaylarinin tamamlanmasini bekle.
+	var elapsed = 0.0
+	while active_conn == conn and elapsed < 8.0:
+		if active_conn.get_gathering_state() == WebRTCPeerConnection.GATHERING_STATE_COMPLETE:
+			break
+		await get_tree().create_timer(0.1).timeout
+		elapsed += 0.1
+
+	if active_conn != conn:
+		return
+
+	var gathering_complete = active_conn.get_gathering_state() == WebRTCPeerConnection.GATHERING_STATE_COMPLETE
 	var raw = JSON.stringify({"t":type,"s":sdp,"c":cands}).to_utf8_buffer()
 	box.text = Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
 	DisplayServer.clipboard_set(box.text)
-	info.text = "Kod kopyalandi, arkadasina gonder"
+	info.text = "Kod kopyalandi" if gathering_complete else "ICE bekleme siniri doldu; bulunan adaylarla kod kopyalandi"
 
 func apply_code():
-	if not conn:
+	if conn == null:
 		info.text = "Once Oda kur veya Katil"
 		return
-	var raw = Marshalls.base64_to_raw(box.text.strip_edges())
-	var d = JSON.parse_string(raw.decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP).get_string_from_utf8())
-	if d == null:
-		info.text = "Kod hatali"
+
+	var encoded = box.text.strip_edges()
+	if encoded.is_empty() or encoded.length() > 131072:
+		info.text = "Baglanti kodu bos veya cok uzun"
 		return
-	conn.set_remote_description(d.t, d.s)
-	for c in d.c:
-		conn.add_ice_candidate(c[0], int(c[1]), c[2])
-	info.text = "Baglaniliyor..."
+
+	var compressed = Marshalls.base64_to_raw(encoded)
+	if compressed.is_empty():
+		info.text = "Baglanti kodu cozumlenemedi"
+		return
+
+	# Sikistirilmis verinin bellek tuketimini sinirla.
+	var decoded = compressed.decompress_dynamic(1048576, FileAccess.COMPRESSION_GZIP)
+	if decoded.is_empty():
+		info.text = "Baglanti kodu bozuk veya desteklenmeyen formatta"
+		return
+
+	var parser = JSON.new()
+	var parse_error = parser.parse(decoded.get_string_from_utf8())
+	if parse_error != OK or typeof(parser.data) != TYPE_DICTIONARY:
+		info.text = "Baglanti kodundaki JSON gecersiz"
+		return
+
+	var data = parser.data
+	var description_type = str(data.get("t", ""))
+	var sdp = str(data.get("s", ""))
+	var ice = data.get("c", [])
+
+	if (description_type != "offer" and description_type != "answer") or sdp.is_empty() or sdp.length() > 65536:
+		info.text = "Baglanti aciklamasi gecersiz"
+		return
+	if typeof(ice) != TYPE_ARRAY or ice.size() > 128:
+		info.text = "ICE aday listesi gecersiz"
+		return
+
+	var remote_error = conn.set_remote_description(description_type, sdp)
+	if remote_error != OK:
+		info.text = "Uzak baglanti aciklamasi reddedildi: %s" % error_string(remote_error)
+		return
+
+	for candidate in ice:
+		if typeof(candidate) != TYPE_ARRAY or candidate.size() != 3:
+			continue
+		if typeof(candidate[0]) != TYPE_STRING or typeof(candidate[1]) != TYPE_INT or typeof(candidate[2]) != TYPE_STRING:
+			continue
+		if candidate[0].is_empty() or candidate[1] < 0 or candidate[2].is_empty():
+			continue
+		conn.add_ice_candidate(candidate[0], candidate[1], candidate[2])
+
+	info.text = "Baglaniyor..."
 
 func capsule(body):
 	var cs = CollisionShape3D.new()
@@ -353,6 +428,12 @@ func respawn():
 func look(x, y):
 	player.rotation.y += x
 	cam.rotation.x = clamp(cam.rotation.x + y, -1.4, 1.4)
+
+func clear_touch_state():
+	move_id = -1
+	look_id = -1
+	fire_id = -1
+	move = Vector2.ZERO
 
 func _input(e):
 	if not player:
