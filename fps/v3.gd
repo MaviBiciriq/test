@@ -25,6 +25,16 @@ var category_buttons: Dictionary = {}
 var weapon_buttons: Dictionary = {}
 var money_label: Label
 var item_status: Label
+var bots: Array[CharacterBody3D] = []
+var relay_terminal: StaticBody3D
+var relay_hold_id := -1
+var relay_progress := 0.0
+var relay_complete := false
+var relay_panel: PanelContainer
+var relay_label: Label
+var relay_bar: ProgressBar
+var bot_status_label: Label
+var bot_status_timer := 0.0
 
 func _ready():
 	load_settings()
@@ -44,6 +54,7 @@ func load_settings():
 	gyro = bool(config.get_value("controls", "gyro", true))
 	gyro_dir = -1.0 if bool(config.get_value("controls", "gyro_inverted", false)) else 1.0
 	sens = clampf(float(config.get_value("controls", "gyro_sensitivity", 1.5)), 0.5, 4.0)
+	gyro_deadzone = clampf(float(config.get_value("controls", "gyro_deadzone", 0.055)), 0.02, 0.16)
 	touch_sensitivity = clampf(float(config.get_value("controls", "touch_sensitivity", 1.0)), 0.5, 2.5)
 	joystick_radius = clampf(float(config.get_value("controls", "joystick_radius", 100.0)), 70.0, 140.0)
 	invert_touch_y = bool(config.get_value("controls", "invert_touch_y", false))
@@ -57,6 +68,7 @@ func save_settings():
 	config.set_value("controls", "gyro", gyro)
 	config.set_value("controls", "gyro_inverted", gyro_dir < 0.0)
 	config.set_value("controls", "gyro_sensitivity", sens)
+	config.set_value("controls", "gyro_deadzone", gyro_deadzone)
 	config.set_value("controls", "touch_sensitivity", touch_sensitivity)
 	config.set_value("controls", "joystick_radius", joystick_radius)
 	config.set_value("controls", "invert_touch_y", invert_touch_y)
